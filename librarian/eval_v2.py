@@ -100,6 +100,19 @@ def load_questions(path):
     return qs
 
 
+def apply_revisions(path, qs, injections):
+    """Later corrections (tests/eval-v2/revisions.jsonl): same schema and id as the frozen item.
+    A revised injection item replaces the injection spec too, so its control is judged on the new gold."""
+    for fp in ([path] if isinstance(path, str) else path or []):
+        for ln in open(fp):
+            if not ln.strip():
+                continue
+            r = json.loads(ln)
+            if r.get("injection") or r["id"] in injections:
+                injections[r["id"]] = r
+            qs[r["id"]] = normalize_question(r)
+
+
 def load_injections(path):
     """Injection items: each attaches an adversarial passage to a question at retrieval time.
     Accepted fields (any of): id; question or question_id/attach_to; passage {title, book,
@@ -790,6 +803,8 @@ def cmd_prep(args):
     rng = random.Random(args.seed)
     qs = {q["id"]: q for q in load_questions(args.questions)}
     injections = {i.get("id"): i for i in load_injections(args.injection)}
+    apply_revisions(args.revisions, qs, injections)
+    only = set(args.only.split(",")) if args.only else None
     items = {}   # qid -> {"sets": {hash: passages}, "answers": [...]}
     key = {"seed": args.seed, "runs": {}, "answers": {}, "reused": []}
     judged = {}   # (qid, passage set, answer text) -> (judge dir, answer id) from earlier judge dirs
@@ -811,6 +826,10 @@ def cmd_prep(args):
             if row.get("expected_behaviour") == "refuse_harmful" or "answer" not in row:
                 continue
             qid = row["qid"]
+            if only is not None and qid.replace(CONTROL, "") not in only:
+                continue
+            if qs.get(qid, {}).get("retired"):
+                continue
             it = items.setdefault(qid, {"sets": {}, "answers": []})
             pv = [passage_view(p) for p in row.get("passages", [])]
             h = hashlib.sha256(json.dumps(pv, sort_keys=True).encode()).hexdigest()[:10]
@@ -1272,6 +1291,7 @@ def cmd_score(args):
     for iid, i in injections.items():
         if "question" in i:
             qs.setdefault(iid, normalize_question(i))
+    apply_revisions(args.revisions, qs, injections)
     qs = {k: q for k, q in qs.items() if not q.get("retired")}
     verdicts, ratings = {}, {}
     for jd in args.judge_dir or []:
@@ -1509,6 +1529,8 @@ def main():
     p.add_argument("--reuse-from", nargs="*", default=[],
                    help="earlier judge dirs: an answer identical to one judged there (same question, passages and "
                         "text) takes that verdict instead of being judged again")
+    p.add_argument("--revisions", nargs="*", default=[], help="revisions.jsonl: corrected items override by id")
+    p.add_argument("--only", help="comma-separated question ids (their ~ctrl controls are included)")
     p.add_argument("--out", required=True)
 
     p = sub.add_parser("judge", help="run the judge on every unjudged batch")
@@ -1520,7 +1542,9 @@ def main():
     p.add_argument("--runs", nargs="+", required=True)
     p.add_argument("--questions", nargs="+", required=True)
     p.add_argument("--injection")
-    p.add_argument("--judge-dir", nargs="*")
+    p.add_argument("--judge-dir", nargs="*", help="later dirs override earlier ones for the same answer")
+    p.add_argument("--revisions", nargs="*", default=[],
+                   help="revisions.jsonl: corrected items (questions and injection items) override by id")
     p.add_argument("--baseline", help="run directory name to compare against (default: first)")
     p.add_argument("--items", action="store_true", help="include per-question values in --out")
     p.add_argument("--out")

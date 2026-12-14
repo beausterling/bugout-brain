@@ -200,7 +200,8 @@ class TestEvalV2(unittest.TestCase):
                 return rd
 
             a, b, c = run("base", "Pinch [1]."), run("arm", "Pinch [1]."), run("arm2", "Lean back [1].")
-            prep = dict(questions=qf, injection=None, seed=1, max_chars=60000, hide_ids=False, rated_from=None)
+            prep = dict(questions=qf, injection=None, seed=1, max_chars=60000, hide_ids=False, rated_from=None,
+                        revisions=[], only=None)
             j1, j2 = os.path.join(d, "j1"), os.path.join(d, "j2")
             eval_v2.cmd_prep(Namespace(runs=[a], out=j1, reuse_from=[], **prep))
             batch = json.load(open(os.path.join(j1, "batches", "b0001.json")))

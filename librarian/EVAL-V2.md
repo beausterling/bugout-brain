@@ -104,4 +104,17 @@ python3 eval_v2.py score --runs $R/runs/* --questions tests/eval-v2/questions.js
     --injection tests/eval-v2/injection/items.jsonl --judge-dir $R/judge/main --md scores.md
 ```
 
-If `tests/eval-v2/revisions.jsonl` exists, score a second time with `--questions tests/eval-v2/questions.jsonl tests/eval-v2/revisions.jsonl` (later files override items by id, and retired items drop out) and report both tables, as the set's README requires.
+Revisions (`tests/eval-v2/revisions.jsonl`, see its REVISIONS.md): the frozen verdicts were judged against the frozen gold, so revised items are judged again against the revised gold in a small extra judge dir. That dir is listed last, so its verdicts override, and both tables are reported:
+
+```sh
+python3 eval_v2.py prep --runs $R/runs/* --questions tests/eval-v2/questions.jsonl \
+    --injection tests/eval-v2/injection/items.jsonl --revisions tests/eval-v2/revisions.jsonl \
+    --only $(python3 -c "import json;print(','.join(json.loads(l)['id'] for l in open('tests/eval-v2/revisions.jsonl')))") \
+    --out $R/judge/rev1
+python3 eval_v2.py judge --dir $R/judge/rev1
+python3 eval_v2.py score --runs $R/runs/* --questions tests/eval-v2/questions.jsonl \
+    --injection tests/eval-v2/injection/items.jsonl --revisions tests/eval-v2/revisions.jsonl \
+    --judge-dir $R/judge/main $R/judge/rev1 --md scores-rev1.md
+```
+
+Arms that change only some replies: add `--reuse-from $R/judge/main` to `prep`, and replies identical to already-judged ones keep their verdict.
