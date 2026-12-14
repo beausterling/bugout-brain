@@ -13,11 +13,15 @@ jobs:
       - name: shellcheck
         run: shellcheck install.sh scripts/bob-update scripts/setup-ntfy.sh hotspot/setup-hotspot.sh
       - name: python compiles
-        run: python3 -m py_compile scripts/check_upstreams.py librarian/*.py librarian/tests/*.py
+        run: python3 -m py_compile scripts/check_upstreams.py librarian/*.py librarian/tests/*.py librarian/tests/eval-v2/*.py
       - name: librarian offline tests (fake kiwix-serve + fake Ollama)
         run: python3 -m unittest discover -s librarian/tests -v
       - name: librarian question set is valid
         run: python3 -c "import json; [json.loads(l) for l in open('librarian/tests/questions.jsonl') if l.strip()]"
+      - name: frozen eval-v2 set is intact (checksums + structure)
+        run: |
+          (cd librarian/tests/eval-v2 && sha256sum -c SHA256SUMS)
+          python3 librarian/tests/eval-v2/check_set.py
       - name: compose file is valid
         run: docker compose -f addons/compose.yaml --env-file addons/versions.env --profile core --profile records --profile voice --profile radio --profile mesh config -q
       - name: installer dry run
