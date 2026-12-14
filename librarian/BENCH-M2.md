@@ -73,7 +73,7 @@ Setup:
 - Prompts are padded to the target context with real passages and ask for a per-passage summary, so every reply runs to the 256-token cap and generation speed can be timed.
 - "Warm" means the model was loaded and a request at the same context had already run.
 - Requests use temperature 0 and think off.
-- Ollama 0.40.21, llama.cpp `llama-server` (Homebrew build), and mlx-lm 0.32.2 (mlx 0.32.5).
+- Ollama 0.40.21, llama.cpp `llama-server` (commit `cc08aba`, Metal, flash attention on), and mlx-lm 0.32.2 (mlx 0.32.5).
 - Equivalent quant across runtimes is Q4_K_M. The same unsloth GGUF file was imported into Ollama (`ollama create`) and served by llama.cpp, and MLX used its 4-bit conversion. Ollama's library `qwen3.5:4b` tag is NVFP4, so it is listed separately.
 
 **Real librarian requests are short.** Over 117 real model calls on the eval set, the prompt was a median of 1.62K tokens (p95 1.78K) and the reply a median of 58 tokens (p95 105) for Qwen3.5 4B. For Gemma 4 12B: prompt median 1.64K, reply median 60 (p95 160). So the 4K row is the one that predicts librarian latency. 16K and 32K matter only for long document tasks.
@@ -112,6 +112,6 @@ The quality pipeline is in [EVAL-V2.md § Reproduce](EVAL-V2.md#reproduce). Spee
 # a server must already be running: Ollama (--api ollama), llama-server or mlx_lm.server (--api openai)
 python3 bench_perf.py --api ollama --url http://127.0.0.1:11511 --model qwen3.5:4b --label q35-4b-ollama-lib \
     --cache results/cache/v2.jsonl --catalog catalog.json --ctx 4096,8192,16384,32768 --users 1 \
-    --reps-map 4096:5,8192:3,16384:2,32768:1 --cold --meta '{"runtime":"ollama","quant":"nvfp4"}' --out results/perf.jsonl
+    --reps-map 4096:4,8192:3,16384:2,32768:1 --cold --meta '{"runtime":"ollama","quant":"nvfp4"}' --out results/perf.jsonl
 python3 bench_table.py results/perf.jsonl --background-w 18.67 > perf.md
 ```
