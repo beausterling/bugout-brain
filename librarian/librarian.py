@@ -83,6 +83,8 @@ PIPELINE_OPTIONS = {
                     "are not cleared",
     "rerank": "re-order the 15-page BM25 pool with a cross-encoder reranker (Qwen3-Reranker-0.6B on llama-server "
               "--reranking, from the model lab) before taking the top 5; the not-found gate still uses BM25 scores",
+    "wide_search": "retrieval: besides the AND-of-rare-words full-text search, ask kiwix for article TITLES "
+                   "matching each key word and each adjacent word pair (/suggest), and add those pages to the BM25 pool",
     "cite_check": "citation repair (model lab): a sentence whose words are clearly in another passage than the one "
                   "it cites gets its [n] moved to that passage",
 }
@@ -342,6 +344,26 @@ class Librarian:
                 break
         return found[:PAGES_PER_BOOK]
 
+    def suggest_titles(self, book, term, n=2):
+        """Article titles matching `term` (kiwix-serve /suggest). Used by the wide_search switch."""
+        qs = urllib.parse.urlencode({"content": book["name"], "term": term, "count": n})
+        try:
+            with urllib.request.urlopen(f"{self.kiwix}/suggest?{qs}", timeout=20) as r:
+                res = json.loads(r.read())
+        except (OSError, ValueError):
+            return []
+        hits = []
+        for s in res if isinstance(res, list) else []:
+            if s.get("kind") != "path" or not s.get("path"):
+                continue
+            path = f"/content/{book['name']}/{s['path']}"
+            if SKIP_PATHS.search(path):
+                continue
+            title = re.sub(r"\s*:\s*MedlinePlus Medical Encyclopedia$", "", s.get("value", "")).strip()
+            hits.append({"title": title, "path": path, "book": book["name"], "book_title": book["title"],
+                         "prior": book.get("prior", 0), "rank": 0, "via": "title"})
+        return hits
+
     # -- step 3: fetch pages
     def fetch_page(self, hit):
         try:
@@ -368,6 +390,15 @@ class Librarian:
         books = self.pick_books(question)
         # Searches run one at a time: kiwix-serve 3.8.2 crashed on us under parallel /search calls.
         hits = [h for b in books for h in self.search_book(b, terms)]
+        if "wide_search" in self.options:
+            seen = {h["path"] for h in hits}
+            probes = terms + [f"{a} {b}" for a, b in zip(terms, terms[1:])]
+            for b in books:
+                for t in probes:
+                    for h in self.suggest_titles(b, t):
+                        if h["path"] not in seen:
+                            seen.add(h["path"])
+                            hits.append(h)
         if "cleared_only" in self.options:
             hits = [h for h in hits if not NOT_CLEARED.search(h["path"])]
         with ThreadPoolExecutor(4) as pool:

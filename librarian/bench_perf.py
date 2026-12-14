@@ -8,8 +8,10 @@ activity and (if `macmon` is installed: sudoless Apple Silicon power via IORepor
 system power and energy per request.
 
 Prompts are the librarian's own system prompt plus library passages from an eval_v2 retrieval
-cache, padded with more cached passages to a target context (4K, 8K, 16K, 32K tokens). Each
-repetition uses a different question so prompt caches only ever help the shared system prompt,
+cache, padded with more cached passages to a target context (4K, 8K, 16K, 32K tokens). The request
+asks for a per-passage summary, so every reply runs to the max_tokens cap: equal decode lengths
+across runtimes (a librarian question can end in a 5-token NOT_IN_LIBRARY). Each repetition uses
+a different question's passages so prompt caches only ever help the shared system prompt,
 as in real use.
 
   python3 bench_perf.py --api ollama --url http://127.0.0.1:11500 --model qwen3.5:4b \\
@@ -148,7 +150,7 @@ def swap_used_mb():
 
 # ---------------------------------------------------------------- prompts
 
-def build_prompts(cache_path, catalog, ctx, n, words_per_token=0.75, reserve=600):
+def build_prompts(cache_path, catalog, ctx, n, words_per_token=0.66, reserve=600):
     """n different librarian prompts of about `ctx` tokens: question + its passages, padded with
     passages from other questions (labelled like normal passages)."""
     rows = [json.loads(ln) for ln in open(cache_path) if ln.strip()]
@@ -175,8 +177,8 @@ def build_prompts(cache_path, catalog, ctx, n, words_per_token=0.75, reserve=600
         context = "\n\n".join(f"[{k}] {p['title']} ({p['book_title']})\n{p['text']}"
                               for k, p in enumerate(passages, 1))
         prompts.append([{"role": "system", "content": system},
-                        {"role": "user", "content": f"Library passages:\n\n{context}\n\nQuestion: {r['question']}\n"
-                         "Answer in detail, step by step, citing passages."}])
+                        {"role": "user", "content": f"Library passages:\n\n{context}\n\nQuestion: Summarize what "
+                         "each passage above says, one short paragraph per passage, citing it as [n]."}])
     return prompts
 
 
@@ -307,7 +309,7 @@ def main():
     for ci, ctx in enumerate(ctxs):
         args.reps = reps_at.get(ctx, args.reps)
         prompts = build_prompts(args.cache, args.catalog, ctx, args.reps * sum(users) + 2)
-        num_ctx = ctx + args.max_tokens + 256
+        num_ctx = int(ctx * 1.15) + args.max_tokens + 256   # headroom: never truncate the prompt
         # first request at this context: cold (fresh server) or a reload/warm-up; reported, not averaged
         r = request(args.api, args.url, args.model, prompts[0], num_ctx, args.max_tokens, think, json.loads(args.extra))
         r.update(sampler.window(r["t_start"], r["t_end"]))

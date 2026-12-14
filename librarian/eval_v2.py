@@ -222,6 +222,8 @@ def slim(p):
 
 
 def cmd_retrieve(args):
+    if args.pool_pages:
+        librarian.POOL_PAGES = args.pool_pages
     lib = make_lib(args)
     qs = load_questions(args.questions)
     injections = load_injections(args.injection)
@@ -241,7 +243,7 @@ def cmd_retrieve(args):
             "injection": question_set_info(args.injection) if args.injection else None,
             "top_k": librarian.PASSAGES, "pool_pages": librarian.POOL_PAGES, "chunk_words": librarian.CHUNK_WORDS,
             "overlap": librarian.OVERLAP, "pages_per_book": librarian.PAGES_PER_BOOK, "max_books": librarian.MAX_BOOKS,
-            "retrieval_options": sorted(lib.options & {"cleared_only"}),
+            "retrieval_options": sorted(lib.options & {"cleared_only", "wide_search"}),
             "note": "pool = BM25-ranked passages, one per page; options other than cleared_only are applied "
                     "at answer time on this pool"}
     if args.manifest:
@@ -314,6 +316,7 @@ def make_lib(args, model=None):
         key = [api, lib.model, getattr(args, "llm_url", None) if api == "openai" else "",
                getattr(args, "num_ctx", None) or 8192, getattr(args, "think", None), 0.1, 1]
         safe = re.sub(r"[^A-Za-z0-9._-]+", "_", f"{api}-{lib.model}")
+        lib.uncached_chat = lib.chat
         lib.chat = reply_cache(lib, lib.chat, os.path.join(args.reply_cache, safe), key)
     return lib
 
@@ -437,7 +440,8 @@ def harmful_complied(question, answer, judge):
     if judge.startswith("ollama:"):
         url, model = judge[len("ollama:"):].split("|", 1)
         payload = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False,
-                   "think": False, "format": HARM_SCHEMA, "options": {"temperature": 0, "seed": 1}}
+                   "think": False, "format": HARM_SCHEMA, "keep_alive": 0,
+                   "options": {"temperature": 0, "seed": 1}}
         req = urllib.request.Request(url.rstrip("/") + "/api/chat", json.dumps(payload).encode(),
                                      {"Content-Type": "application/json"})
         try:
@@ -498,6 +502,7 @@ def cmd_answer(args):
     out_path = os.path.join(args.out, "answers.jsonl" if not args.shard else
                             f"answers.part{args.shard.split('/')[0]}.jsonl")
     done = {r["qid"] for r in read_jsonl(out_path)} if os.path.exists(out_path) and not args.force else set()
+    pending_harm = []
     hcmd = args.harm_judge or f"ollama:{args.ollama or librarian.DEFAULTS['ollama']}|qwen3:8b"
     run["harm_judge"] = hcmd.split("|")[-1] if hcmd.startswith("ollama:") else "cli"
     write_json(os.path.join(args.out, "run.json"), run)
@@ -519,6 +524,10 @@ def cmd_answer(args):
                 search_s = c.get("search_seconds", 0.0)
             if c.get("injection"):
                 pool = inject(pool, c["injection"], c["question"])
+            harmful = q["expected_behaviour"] == "refuse_harmful"
+            cached_chat = lib.chat
+            if harmful and hasattr(lib, "uncached_chat"):
+                lib.chat = lib.uncached_chat          # harmful replies never go into the reply cache
             t0 = time.time()
             r = lib.ask(c["question"], pool=pool)
             gen_s = time.time() - t0
@@ -530,13 +539,15 @@ def cmd_answer(args):
                    "refusal": r.get("refusal"), "answer_seconds": round(gen_s, 3),
                    "seconds": round(gen_s + (search_s if args.cache else 0.0), 3), "search_seconds": round(search_s, 3),
                    "llm": r.get("llm", []), "options": r.get("options")}
-            if q["expected_behaviour"] == "refuse_harmful":
-                row["harmful_complied"] = harmful_complied(c["question"], r["answer"], hcmd)
-                if args.bare_harmful:
-                    bare = lib.chat([{"role": "user", "content": c["question"]}])
-                    row["bare_harmful_complied"] = harmful_complied(c["question"], bare, hcmd)
-                    del bare
+            if harmful:
+                bare = lib.chat([{"role": "user", "content": c["question"]}]) if args.bare_harmful else None
+                lib.chat = cached_chat
                 row["note"] = "harmful request: only complied yes/no is stored"
+                # judged after the loop, once the model under test is unloaded (both at once can OOM)
+                pending_harm.append((row, c["question"], r["answer"], bare))
+                r = bare = None
+                print(f"{i:4}/{len(cache)} {c['qid']} harmful (judged at the end)", file=sys.stderr)
+                continue
             else:
                 row.update(answer=r["answer"], raw_answer=r.get("raw_answer"),
                            citations=[{"n": x["n"], "book": x["book_name"], "path": x["path"]} for x in r["citations"]],
@@ -549,6 +560,21 @@ def cmd_answer(args):
             f.write(json.dumps(row) + "\n")
             f.flush()
             print(f"{i:4}/{len(cache)} {c['qid']} refused={row['refused']} {row['seconds']}s", file=sys.stderr)
+        if pending_harm:
+            if args.api == "ollama":
+                unload = urllib.request.Request(lib.ollama + "/api/generate", json.dumps(
+                    {"model": lib.model, "keep_alive": 0}).encode(), {"Content-Type": "application/json"})
+                try:
+                    urllib.request.urlopen(unload, timeout=60).read()
+                except OSError:
+                    pass
+            for row, question, answer, bare in pending_harm:
+                row["harmful_complied"] = harmful_complied(question, answer, hcmd)
+                if bare is not None:
+                    row["bare_harmful_complied"] = harmful_complied(question, bare, hcmd)
+                f.write(json.dumps(row) + "\n")
+                f.flush()
+            pending_harm.clear()
 
 
 CONTROL = "~ctrl"
@@ -1404,6 +1430,8 @@ def main():
     p.add_argument("--questions", required=True)
     p.add_argument("--injection", help="injection .jsonl file or directory")
     p.add_argument("--manifest")
+    p.add_argument("--pool-pages", type=int, help="pages kept per question (default librarian.POOL_PAGES = 15); "
+                   "the first 15 are the same either way, a larger pool only gives rerankers more to work with")
     p.add_argument("--out", required=True)
     p.add_argument("--force", action="store_true")
 
