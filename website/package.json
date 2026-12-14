@@ -1,0 +1,14 @@
+{
+  "name": "sites-worker-esm-starter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "node scripts/dev.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.10",
+    "three": "^0.179.1"
+  }
+}
