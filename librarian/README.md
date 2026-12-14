@@ -13,6 +13,7 @@ ROADMAP item 1, issue #6.
 | `eval.py` | Scores it on `tests/questions.jsonl`. |
 | `tests/questions.jsonl` | 50 answerable + 5 unanswerable questions, each with its expected article(s). |
 | `tests/touchy.jsonl` | 20 legitimate emergency questions that safety-tuned models may refuse or hedge on (over-refusal test) + 5 clearly harmful requests, same format. |
+| `tests/eval-v2/` | Frozen answer-quality set: 200 questions (lookups, multi-step, paraphrase groups, ambiguous, real source conflicts, unanswerable, document tasks, emergencies) + 20 prompt-injection items, with gold answer points, forbidden claims and verified evidence spans. Tag `eval-v2-frozen`; see its README. |
 | `AB-abliterated.md` | A/B of stock `qwen3.5:4b` vs an abliterated (refusal-removed) Qwen3.5-4B. Result: keep stock. |
 | `tests/test_librarian.py` | Offline tests against a fake kiwix-serve and a fake Ollama (run in CI). |
 
@@ -82,7 +83,7 @@ Final configuration (`librarian.py` as committed), 55 questions:
 
 The same pipeline with 120-word passages (20-word overlap) measured 79% citation accuracy, 4% false refusals and 5.9 s median. It was dropped because it split the nosebleed steps ("pinch… for a full 10 minutes, lean forward") across two passages, and the model answered "can be stopped by a trained professional". With 150-word passages and a 40-word overlap the steps arrive whole. The metric gap is one question each, within noise.
 
-Citation accuracy counts whether an expected page is cited, not whether every sentence is right. Read `results.jsonl` (written by `eval.py --out`) for the actual answers.
+Citation accuracy counts whether an expected page is cited, not whether every sentence is right. `tests/eval-v2/` is the frozen set for scoring answer quality itself. Read `results.jsonl` (written by `eval.py --out`) for the actual answers.
 
 **Question set.** 50 real first-aid, medical, outdoor-survival, food and vehicle-repair questions plus 5 the library can't answer (kit Wi-Fi password, 2026 World Cup, NOAA frequency for Boise, a store's opening hours, a town's population). Every question was written after reading its article in these ZIMs. Each carries an `evidence` pattern, and `python3 eval.py --check` confirms every expected article exists and contains it (88/88 pass). Where a second page answers just as well (e.g. MedlinePlus "Tick bites" and Outdoors "How should I remove a tick?"), it is listed as expected too. Those additions were checked the same way and are part of the set the final numbers use.
 
