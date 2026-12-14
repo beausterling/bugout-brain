@@ -10,15 +10,15 @@ Kits are sold with software and content preinstalled, so everything we preload m
 
 ## Permission requests
 
-Five requests sent on 2026-12-13 per #9. MSF and WHO remain unsent. Exclude all seven from sold images and prebuilt indexes. Receipt does not grant permission. License labels below are initial notes to verify for each edition.
+All seven requests sent on 2026-12-13 (WHO request ID 202612297). Exclude all seven from sold images and prebuilt indexes. Receipt does not grant permission. License labels below are initial notes to verify for each edition.
 
 | Content | License | Permission request | Reply | Commercial preload terms |
 |---|---|---|---|---|
 | Khan Academy (via Kolibri) | CC BY-NC-SA | requested 2026-12-13 | Automated receipt 2026-12-13 | None granted |
 | TED / TED-Ed | CC BY-NC-ND | requested 2026-12-13 | None recorded | None granted |
 | Where There Is No Doctor, Where There Is No Dentist and Where Women Have No Doctor (Hesperian) | commercial use needs permission | requested 2026-12-13 | None recorded | None granted |
-| MSF clinical and drug guidelines | all rights reserved | to send | N/A | None granted |
-| WHO field manuals | CC BY-NC-SA | to send (needs exact titles) | N/A | None granted |
+| MSF clinical and drug guidelines | all rights reserved | requested 2026-12-13 | None recorded | None granted |
+| WHO manuals (Prehospital emergency care pocket reference + 4 titles) | CC BY-NC-SA 3.0 IGO | requested 2026-12-13 | None recorded | None granted |
 | Where There Is No Animal Doctor (Christian Veterinary Mission) | copyright | requested 2026-12-13 | None recorded | None granted |
 | wikiHow | CC BY-NC-SA (offline copy withdrawn) | requested 2026-12-13 | None recorded | None granted |
 
