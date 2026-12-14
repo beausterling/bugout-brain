@@ -339,9 +339,9 @@ def row_seconds(row):
     A reply taken from the reply cache keeps the timing recorded when it was generated, so arms that
     reuse replies are not shown as faster than they are."""
     llm = row.get("llm") or []
-    if llm and all(s.get("total_duration") for s in llm):
+    if llm and any(s.get("reused") for s in llm) and all(s.get("total_duration") for s in llm):
         return round((row.get("search_seconds") or 0) + sum(s["total_duration"] for s in llm) / 1e9, 3)
-    return row.get("seconds")
+    return row.get("seconds")   # wall time: search + reranker + model calls
 
 
 def reply_cache(lib, inner, cache_dir, key_extra):
