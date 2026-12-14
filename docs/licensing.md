@@ -11,13 +11,13 @@ Kits are sold with software and content preinstalled, so everything we preload m
 ## First-boot download until we have written permission
 | Content | License | Permission request |
 |---|---|---|
-| Khan Academy (via Kolibri) | CC BY-NC-SA | pending |
-| TED / TED-Ed | CC BY-NC-ND | pending |
-| Where There Is No Doctor / Dentist (Hesperian) | commercial use needs permission | pending |
-| MSF clinical and drug guidelines | all rights reserved | pending |
-| WHO field manuals | CC BY-NC-SA | pending |
-| Where There Is No Animal Doctor (Christian Veterinary Mission) | copyright | pending |
-| wikiHow | CC BY-NC-SA (offline copy withdrawn) | pending |
+| Khan Academy (via Kolibri) | CC BY-NC-SA | requested 2026-12-13 |
+| TED / TED-Ed | CC BY-NC-ND | requested 2026-12-13 |
+| Where There Is No Doctor / Dentist (Hesperian) | commercial use needs permission | requested 2026-12-13 |
+| MSF clinical and drug guidelines | all rights reserved | to send |
+| WHO field manuals | CC BY-NC-SA | to send (needs exact titles) |
+| Where There Is No Animal Doctor (Christian Veterinary Mission) | copyright | requested 2026-12-13 |
+| wikiHow | CC BY-NC-SA (offline copy withdrawn) | requested 2026-12-13 |
 
 ## Never shipped
 - MedGemma (terms flow restrictions to the buyer and bar automated health decisions)
