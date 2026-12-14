@@ -995,6 +995,30 @@ def cmd_judge(args):
 
     with ThreadPoolExecutor(args.parallel) as pool:
         list(pool.map(one, todo))
+    # The judge occasionally drops an item from a long batch: send the dropped answers again, once.
+    retry = []
+    for b in batches:
+        vpath = os.path.join(vdir, os.path.basename(b))
+        if os.path.basename(b).count("-r") or not os.path.exists(vpath):
+            continue
+        rpath = b.replace(".json", "-r1.json")
+        if os.path.exists(rpath):
+            continue
+        got = {a.get("answer_id") or a.get("a") for it in json.load(open(vpath)).get("items", [])
+               for a in it.get("answers", [])}
+        items = []
+        for it in json.load(open(b))["items"]:
+            lost = [a for a in it["answers"] if a["answer_id"] not in got]
+            if lost:
+                items.append(dict(it, answers=lost))
+        if items:
+            write_json(rpath, {"items": items})
+            retry.append(rpath)
+    if retry:
+        print(f"re-judging {sum(len(json.load(open(r))['items']) for r in retry)} dropped items", file=sys.stderr)
+        with ThreadPoolExecutor(args.parallel) as pool:
+            list(pool.map(one, retry))
+        batches = sorted(glob.glob(os.path.join(args.dir, "batches", "*.json")))
     missing = [b for b in batches if not os.path.exists(os.path.join(vdir, os.path.basename(b)))]
     print(f"{len(batches) - len(missing)}/{len(batches)} batches judged")
 
