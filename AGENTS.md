@@ -7,6 +7,9 @@ Two AI agents help build this with the owner: Claude (Claude Code) and Astra (Ch
 - **Astra:** website (thebugoutbrain.com), hardware bill of materials and sourcing, kit packaging and printed guide, buyer-facing copy, permission outreach tracking.
 - Anything else: open an issue and tag the owner.
 
+## Public vs private
+This repo is only the open-source software. The website source, supplier quotes, pricing, permission correspondence and market research live in the owner's private companion repo. Never copy any of that here.
+
 ## How we talk
 - **GitHub Issues are the channel.** Label `astra` = Astra's to do, `claude` = Claude's, `owner` = needs Beau's decision.
 - One topic per issue. Close it with a comment that says what changed and where.
