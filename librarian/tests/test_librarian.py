@@ -47,8 +47,12 @@ class Fake(BaseHTTPRequestHandler):
             return
         self._ok(body.encode())
 
-    def do_POST(self):  # Ollama /api/chat
+    def do_POST(self):  # Ollama /api/chat, or a /v1/rerank endpoint
         req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/v1/rerank":  # scores the documents in reverse order
+            n = len(req["documents"])
+            return self._ok(json.dumps({"results": [{"index": i, "relevance_score": float(i)}
+                                                    for i in range(n)]}).encode())
         prompt = req["messages"][-1]["content"]
         answer = "Scrape the stinger out and put ice on it [1]. See also [9]." if "stinger" in prompt else "NOT_IN_LIBRARY"
         self._ok(json.dumps({"message": {"role": "assistant", "content": answer}}).encode())
@@ -132,6 +136,42 @@ class TestLibrarian(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+    def test_rerank_reorders_and_falls_back(self):
+        lib = self.lib
+        ps = [dict(p, score=1.0) for p in TestAccuracyOptions.PASSAGES]
+        lib.rerank = lib.ollama  # the fake server also answers /v1/rerank
+        try:
+            self.assertEqual([p["title"] for p in lib.rerank_passages("q", list(ps))], ["Pit viper bites", "Snakebite"])
+            lib.rerank = "http://127.0.0.1:9"  # unreachable: keep BM25 order
+            self.assertEqual([p["title"] for p in lib.rerank_passages("q", list(ps))], ["Snakebite", "Pit viper bites"])
+        finally:
+            lib.rerank = ""
+
+
+class TestAccuracyOptions(unittest.TestCase):
+    PASSAGES = [
+        {"title": "Snakebite", "text": "Keep the person calm and still. Remove rings and tight clothing before swelling starts."},
+        {"title": "Pit viper bites", "text": "Keep the bitten limb at the level of the heart. Do not cut the wound or suck out venom."},
+    ]
+
+    def test_cite_check_moves_wrong_citation(self):
+        reply = "Keep the bitten limb at the level of the heart [1]. Keep the person calm and still [1]."
+        out, moved = librarian.check_citations(reply, self.PASSAGES)
+        self.assertEqual(out, "Keep the bitten limb at the level of the heart [2]. Keep the person calm and still [1].")
+        self.assertEqual(moved[0]["to"], 2)
+
+    def test_cite_check_leaves_good_citations(self):
+        reply = "Do not cut the wound or suck out venom [2]."
+        self.assertEqual(librarian.check_citations(reply, self.PASSAGES), (reply, []))
+
+    def test_quote_format_verified_and_moved(self):
+        reply = ('- Keep the limb at heart level [1: "at the level of the heart"]\n'
+                 '- Remove rings [1: "Remove rings and tight clothing"]\n'
+                 '- Stay calm [2: "words that are nowhere"]')
+        out, log = librarian.check_quotes(reply, self.PASSAGES)
+        self.assertEqual(out, "- Keep the limb at heart level [2]\n- Remove rings [1]\n- Stay calm [2]")
+        self.assertEqual([q["status"] for q in log], ["moved", "ok", "unverified"])
 
 
 if __name__ == "__main__":
