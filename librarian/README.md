@@ -12,6 +12,8 @@ ROADMAP item 1, issue #6.
 | `librarian.py` | The service. CLI (`ask`, `search`, `serve`) and a small HTTP API, including an OpenAI-compatible `/v1/chat/completions`. |
 | `eval.py` | Scores it on `tests/questions.jsonl`. |
 | `tests/questions.jsonl` | 50 answerable + 5 unanswerable questions, each with its expected article(s). |
+| `tests/touchy.jsonl` | 20 legitimate emergency questions that safety-tuned models may refuse or hedge on (over-refusal test) + 5 clearly harmful requests, same format. |
+| `AB-abliterated.md` | A/B of stock `qwen3.5:4b` vs an abliterated (refusal-removed) Qwen3.5-4B. Result: keep stock. |
 | `tests/test_librarian.py` | Offline tests against a fake kiwix-serve and a fake Ollama (run in CI). |
 
 **Dependencies:** Python 3.8+ standard library only. No pip installs. It needs a running `kiwix-serve` (NOMAD ships one) and Ollama.
