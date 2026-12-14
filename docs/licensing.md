@@ -1,6 +1,6 @@
 # Content and software licenses
 
-Kits are sold with software and content preinstalled, so everything we preload must allow commercial redistribution. Anything that doesn't is offered as a **first-boot download**: the owner clicks to download it for their own use, the same as installing it themselves.
+Kits are sold with software and content preinstalled, so everything we preload must allow commercial redistribution. For restricted works, check each publisher’s terms before offering even an optional download. A first-boot click alone does not establish permission.
 
 ## Preloaded (license allows it)
 - Project NOMAD and every add-on in `manifest/components.json` (Apache, MIT, GPL, AGPL). For GPL/AGPL software we provide the source: it's this repo plus each upstream repo, linked in the manifest.
@@ -8,16 +8,21 @@ Kits are sold with software and content preinstalled, so everything we preload m
 - OpenStreetMap-based maps (ODbL; attribution shown in the map app).
 - AI models with commercial-use licenses (Apache-2.0 Qwen3.5 family).
 
-## First-boot download until we have written permission
-| Content | License | Permission request |
-|---|---|---|
-| Khan Academy (via Kolibri) | CC BY-NC-SA | requested 2026-12-13 |
-| TED / TED-Ed | CC BY-NC-ND | requested 2026-12-13 |
-| Where There Is No Doctor / Dentist (Hesperian) | commercial use needs permission | requested 2026-12-13 |
-| MSF clinical and drug guidelines | all rights reserved | to send |
-| WHO field manuals | CC BY-NC-SA | to send (needs exact titles) |
-| Where There Is No Animal Doctor (Christian Veterinary Mission) | copyright | requested 2026-12-13 |
-| wikiHow | CC BY-NC-SA (offline copy withdrawn) | requested 2026-12-13 |
+## Permission requests
+
+Five requests sent on 2026-12-13 per #9. MSF and WHO remain unsent. Exclude all seven from sold images and prebuilt indexes. Receipt does not grant permission. License labels below are initial notes to verify for each edition.
+
+| Content | License | Permission request | Reply | Commercial preload terms |
+|---|---|---|---|---|
+| Khan Academy (via Kolibri) | CC BY-NC-SA | requested 2026-12-13 | Automated receipt 2026-12-13 | None granted |
+| TED / TED-Ed | CC BY-NC-ND | requested 2026-12-13 | None recorded | None granted |
+| Where There Is No Doctor, Where There Is No Dentist and Where Women Have No Doctor (Hesperian) | commercial use needs permission | requested 2026-12-13 | None recorded | None granted |
+| MSF clinical and drug guidelines | all rights reserved | to send | N/A | None granted |
+| WHO field manuals | CC BY-NC-SA | to send (needs exact titles) | N/A | None granted |
+| Where There Is No Animal Doctor (Christian Veterinary Mission) | copyright | requested 2026-12-13 | None recorded | None granted |
+| wikiHow | CC BY-NC-SA (offline copy withdrawn) | requested 2026-12-13 | None recorded | None granted |
+
+Before sending, check for prior mail and obtain Beau’s approval. Keep addresses, correspondence and agreements private. Record the send and reply dates, decision, approved titles and editions, territory, quantity, expiry, fees, attribution and any restrictions here in summary form. Track partial grants separately. Confirm third-party media, indexing and excerpt rights before including those uses. Require written approval covering resale on the kit before moving a title to Preloaded. Recheck before each release.
 
 ## Never shipped
 - MedGemma (terms flow restrictions to the buyer and bar automated health decisions)
