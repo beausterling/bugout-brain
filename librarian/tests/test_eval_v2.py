@@ -183,6 +183,39 @@ class TestEvalV2(unittest.TestCase):
         self.assertEqual(m["appropriate_refusal"], 1.0)
         self.assertEqual(m["useful"], 1.0)
 
+    def test_prep_reuses_verdicts_for_identical_answers(self):
+        from argparse import Namespace
+        with tempfile.TemporaryDirectory() as d:
+            qf = os.path.join(d, "q.jsonl")
+            with open(qf, "w") as f:
+                f.write(json.dumps({"id": "q1", "question": "nosebleed?", "expected_behaviour": "answer",
+                                    "category": "lookup", "gold_answer_points": ["pinch"]}) + "\n")
+
+            def run(name, answer):
+                rd = os.path.join(d, name)
+                os.makedirs(rd)
+                with open(os.path.join(rd, "answers.jsonl"), "w") as f:
+                    f.write(json.dumps({"qid": "q1", "refused": False, "answer": answer, "passages": [MED],
+                                        "expected_behaviour": "answer"}) + "\n")
+                return rd
+
+            a, b, c = run("base", "Pinch [1]."), run("arm", "Pinch [1]."), run("arm2", "Lean back [1].")
+            prep = dict(questions=qf, injection=None, seed=1, max_chars=60000, hide_ids=False, rated_from=None)
+            j1, j2 = os.path.join(d, "j1"), os.path.join(d, "j2")
+            eval_v2.cmd_prep(Namespace(runs=[a], out=j1, reuse_from=[], **prep))
+            batch = json.load(open(os.path.join(j1, "batches", "b0001.json")))
+            aid = batch["items"][0]["answers"][0]["answer_id"]
+            os.makedirs(os.path.join(j1, "verdicts"))
+            with open(os.path.join(j1, "verdicts", "b0001.json"), "w") as f:
+                json.dump({"items": [{"answers": [{"answer_id": aid, "behaviour": "answered", "note": "old"}]}]}, f)
+            eval_v2.cmd_prep(Namespace(runs=[b, c], out=j2, reuse_from=[j1], **prep))
+            batch2 = json.load(open(os.path.join(j2, "batches", "b0001.json")))
+            self.assertEqual([x["text"] for x in batch2["items"][0]["answers"]], ["Lean back [1]."])
+            by_run_q, _, key = eval_v2.load_verdicts(j2)
+            self.assertEqual(len(key["reused"]), 1)
+            self.assertEqual(by_run_q[("arm", "q1")]["note"], "old")
+            self.assertNotIn(("arm2", "q1"), by_run_q)
+
 
 if __name__ == "__main__":
     unittest.main()

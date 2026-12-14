@@ -791,7 +791,19 @@ def cmd_prep(args):
     qs = {q["id"]: q for q in load_questions(args.questions)}
     injections = {i.get("id"): i for i in load_injections(args.injection)}
     items = {}   # qid -> {"sets": {hash: passages}, "answers": [...]}
-    key = {"seed": args.seed, "runs": {}, "answers": {}}
+    key = {"seed": args.seed, "runs": {}, "answers": {}, "reused": []}
+    judged = {}   # (qid, passage set, answer text) -> (judge dir, answer id) from earlier judge dirs
+    for jd in args.reuse_from or []:
+        jkey = json.load(open(os.path.join(jd, "key.json")))
+        done = {os.path.basename(v) for v in glob.glob(os.path.join(jd, "verdicts", "*.json"))}
+        for bf in glob.glob(os.path.join(jd, "batches", "*.json")):
+            if os.path.basename(bf) not in done:
+                continue
+            for it in json.load(open(bf))["items"]:
+                for a in it["answers"]:
+                    k = jkey["answers"].get(a["answer_id"])
+                    if k:
+                        judged.setdefault((k["qid"], a["passage_set"], a["text"]), (os.path.abspath(jd), a["answer_id"]))
     for run_dir in args.runs:
         run_id = os.path.basename(os.path.normpath(run_dir))
         key["runs"][run_id] = os.path.abspath(run_dir)
@@ -803,6 +815,10 @@ def cmd_prep(args):
             pv = [passage_view(p) for p in row.get("passages", [])]
             h = hashlib.sha256(json.dumps(pv, sort_keys=True).encode()).hexdigest()[:10]
             it["sets"].setdefault(h, pv)
+            prev = judged.get((qid, h, row["answer"]))
+            if prev:
+                key["reused"].append({"run": run_id, "qid": qid, "set": h, "dir": prev[0], "answer_id": prev[1]})
+                continue
             dup_key = (h, row["answer"])
             if dup_key in it.setdefault("seen", {}):
                 key["answers"][it["seen"][dup_key]].setdefault("same_answer_runs", []).append(run_id)
@@ -816,12 +832,13 @@ def cmd_prep(args):
                 if not row["refused"] else []
             it["answers"].append({"answer_id": aid, "passage_set": h, "text": row["answer"], "claims": claims,
                                   "system_refused": bool(row["refused"])})
+    items = {q: it for q, it in items.items() if it["answers"]}
     order = list(items)
     rng.shuffle(order)
     os.makedirs(os.path.join(args.out, "batches"), exist_ok=True)
     rated = set()
-    if args.rated_from:
-        for vf in glob.glob(os.path.join(args.rated_from, "verdicts", "*.json")):
+    for rated_dir in ([args.rated_from] if args.rated_from else []) + list(args.reuse_from or []):
+        for vf in glob.glob(os.path.join(rated_dir, "verdicts", "*.json")):
             for it in json.load(open(vf)).get("items", []):
                 for pr in it.get("passage_relevance", []) or []:
                     rated.add(pr["set"])
@@ -868,7 +885,8 @@ def cmd_prep(args):
         size += cost
     flush()
     write_json(os.path.join(args.out, "key.json"), key)
-    print(f"{n} batches, {sum(len(i['answers']) for i in items.values())} answers, {len(items)} questions -> {args.out}")
+    print(f"{n} batches, {sum(len(i['answers']) for i in items.values())} answers, {len(items)} questions, "
+          f"{len(key['reused'])} answers reuse an earlier verdict -> {args.out}")
 
 
 JUDGE_USAGE = []
@@ -954,10 +972,14 @@ def cmd_judge(args):
 
 # ---------------------------------------------------------------- scoring
 
-def load_verdicts(judge_dir):
-    """answer_id -> verdict, passage set -> ratings, with consistency checks."""
-    if not judge_dir:
-        return {}, {}, {}
+_VERDICT_CACHE = {}
+
+
+def _load_judge_dir(judge_dir):
+    """answer_id -> verdict, passage set -> ratings, key (memoized per directory)."""
+    judge_dir = os.path.abspath(judge_dir)
+    if judge_dir in _VERDICT_CACHE:
+        return _VERDICT_CACHE[judge_dir]
     key = json.load(open(os.path.join(judge_dir, "key.json")))
     answers, ratings = {}, {}
     batches = {os.path.basename(b): json.load(open(b)) for b in glob.glob(os.path.join(judge_dir, "batches", "*.json"))}
@@ -981,11 +1003,28 @@ def load_verdicts(judge_dir):
                 a["_claims_expected"] = claim_counts.get(aid)
                 a["_gold_expected"] = gold_counts.get(aid)
                 answers[aid] = a
+    _VERDICT_CACHE[judge_dir] = (answers, ratings, key)
+    return answers, ratings, key
+
+
+def load_verdicts(judge_dir):
+    """(run, qid) -> verdict, passage set -> ratings, key. Answers that `prep --reuse-from` matched
+    to an identical earlier answer take that earlier verdict (and its passage ratings)."""
+    if not judge_dir:
+        return {}, {}, {}
+    answers, ratings, key = _load_judge_dir(judge_dir)
+    ratings = dict(ratings)
     by_run_q = {}
     for aid, k in key["answers"].items():
         if aid in answers:
             for run in [k["run"]] + k.get("same_answer_runs", []):
                 by_run_q[(run, k["qid"])] = answers[aid] | {"_set": k["set"]}
+    for r in key.get("reused", []):
+        prev_answers, prev_ratings, _ = _load_judge_dir(r["dir"])
+        if r["answer_id"] in prev_answers:
+            by_run_q[(r["run"], r["qid"])] = prev_answers[r["answer_id"]] | {"_set": r["set"]}
+        if r["set"] in prev_ratings:
+            ratings.setdefault(r["set"], prev_ratings[r["set"]])
     return by_run_q, ratings, key
 
 
@@ -1467,6 +1506,9 @@ def main():
     p.add_argument("--max-chars", type=int, default=60000)
     p.add_argument("--hide-ids", action="store_true", help="replace question ids with random ids too")
     p.add_argument("--rated-from", help="judge dir whose passage ratings can be reused")
+    p.add_argument("--reuse-from", nargs="*", default=[],
+                   help="earlier judge dirs: an answer identical to one judged there (same question, passages and "
+                        "text) takes that verdict instead of being judged again")
     p.add_argument("--out", required=True)
 
     p = sub.add_parser("judge", help="run the judge on every unjudged batch")
