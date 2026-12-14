@@ -3,3 +3,8 @@ __pycache__/
 *.pyc
 kit.env
 card/
+
+# librarian: generated per box
+librarian/catalog.json
+librarian/CATALOG.md
+librarian/results*.jsonl
