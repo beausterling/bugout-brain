@@ -1,0 +1,49 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: shellcheck install.sh scripts/bob-update scripts/setup-ntfy.sh hotspot/setup-hotspot.sh
+      - name: python compiles
+        run: python3 -m py_compile scripts/check_upstreams.py
+      - name: compose file is valid
+        run: docker compose -f addons/compose.yaml --env-file addons/versions.env --profile core --profile records --profile voice --profile radio --profile mesh config -q
+      - name: installer dry run
+        run: bash install.sh --dry-run
+      - name: every pinned image exists
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/check_upstreams.py --verify
+
+  integration:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v7
+      - name: start core add-ons
+        run: sudo docker compose -f addons/compose.yaml --env-file addons/versions.env --profile core up -d
+      - name: lock ntfy and mint the box's publish token
+        run: sudo BOB_DIR="$PWD" CONF_DIR=/tmp/bobconf bash scripts/setup-ntfy.sh
+      - name: phones can't publish, the box can, phones can read
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -d "spoof" http://127.0.0.1:8101/bugout-brain)
+          echo "anonymous publish: $code"; test "$code" = 403
+          token=$(sudo cat /tmp/bobconf/ntfy-token)
+          curl -fsS -H "Authorization: Bearer $token" -d "test alert" http://127.0.0.1:8101/bugout-brain
+          curl -fsS "http://127.0.0.1:8101/bugout-brain/json?poll=1" | grep -q "test alert"
+      - name: PairDrop answers
+        run: curl -fsS -o /dev/null http://127.0.0.1:8102/
+      - name: kit card renders both QR codes
+        run: |
+          sudo apt-get install -y qrencode >/dev/null
+          mkdir -p /tmp/kit && printf 'KIT_ID=TEST\nSSID=BugoutBrain-TEST\nPASS=ABCD-EFGH-JKMN-PQRS-TUVW-XY\n' > /tmp/kit/kit.env
+          CONF_DIR=/tmp/kit bash hotspot/setup-hotspot.sh --card-only /tmp/kit/card
+          test -s /tmp/kit/card/wifi-qr.svg && test -s /tmp/kit/card/open-qr.svg

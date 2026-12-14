@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# bob-update: keep Bugout Brain's add-ons current.
+#   bob-update --check   quiet check (run daily by a systemd timer). Exit 10 = update available.
+#   sudo bob-update      show what's new, ask, then update.
+# Project N.O.M.A.D. updates itself from its own Command Center; this covers everything Bugout Brain adds.
+set -euo pipefail
+REPO="beausterling/bugout-brain"
+BOB_DIR="/opt/bugout-brain"
+CONF_DIR="/etc/bugout-brain"
+NTFY="http://127.0.0.1:8101/bugout-brain"
+
+installed=$(cat "$CONF_DIR/VERSION" 2>/dev/null || echo "none")
+if ! release=$(curl -fsS --max-time 15 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null); then
+  [[ "${1:-}" == "--check" ]] && exit 0
+  echo "Offline (or GitHub unreachable). Nothing to do; try again when you have internet."; exit 0
+fi
+latest=$(printf '%s' "$release" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)
+if [[ -z "$latest" || "$latest" == "$installed" ]]; then
+  [[ "${1:-}" == "--check" ]] || echo "Bugout Brain is up to date ($installed)."
+  exit 0
+fi
+
+if [[ "${1:-}" == "--check" ]]; then
+  msg="Bugout Brain $latest is available (you have $installed). Open a terminal and run: sudo bob-update"
+  echo "$msg"
+  token=$(cat "$CONF_DIR/ntfy-token" 2>/dev/null || true)
+  curl -fsS --max-time 5 -H "Authorization: Bearer $token" -H "Title: Update available" -d "$msg" "$NTFY" >/dev/null 2>&1 || true
+  exit 10
+fi
+
+[[ $EUID -eq 0 ]] || { echo "Run with sudo: sudo bob-update"; exit 1; }
+echo "Bugout Brain $latest is available (you have $installed). What's new:"
+printf '%s' "$release" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("body") or "(no notes)")'
+read -r -p "Update now? Your files and settings are kept. [y/N] " yn
+[[ "$yn" =~ ^[Yy]$ ]] || { echo "Skipped."; exit 0; }
+
+tmp=$(mktemp -d)
+git clone --quiet --depth 1 --branch "$latest" "https://github.com/$REPO.git" "$tmp/bob"
+rsync -a --delete --exclude '.git' "$tmp/bob/" "$BOB_DIR/"
+rm -rf "$tmp"
+read -ra profiles < "$CONF_DIR/profiles" 2>/dev/null || profiles=(core)
+args=()
+for p in "${profiles[@]}"; do args+=(--profile "$p"); done
+docker compose -f "$BOB_DIR/addons/compose.yaml" --env-file "$BOB_DIR/addons/versions.env" "${args[@]}" pull
+docker compose -f "$BOB_DIR/addons/compose.yaml" --env-file "$BOB_DIR/addons/versions.env" "${args[@]}" up -d
+install -m 0755 "$BOB_DIR/scripts/bob-update" /usr/local/bin/bob-update
+echo "$latest" > "$CONF_DIR/VERSION"
+echo "Updated to $latest."

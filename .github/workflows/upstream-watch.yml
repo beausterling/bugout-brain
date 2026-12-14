@@ -1,0 +1,26 @@
+# Weekly: look for new releases of every upstream project. If the new container image exists,
+# open a pull request that bumps the pin. CI tests the PR; merging + tagging a release is what
+# makes Bugout Brain boxes offer the update (bob-update). Users never get an untested version.
+name: upstream-watch
+on:
+  schedule:
+    - cron: "0 15 * * 1"   # Mondays 15:00 UTC
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: check upstreams and bump pins
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/check_upstreams.py --write | tee /tmp/report.txt
+      - uses: peter-evans/create-pull-request@v8
+        with:
+          branch: upstream-bumps
+          title: "Upstream updates"
+          commit-message: "Bump upstream pins"
+          body-path: /tmp/report.txt

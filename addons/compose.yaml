@@ -1,0 +1,86 @@
+# Bugout Brain add-ons that run next to Project N.O.M.A.D.
+# Image versions come from versions.env (generated from manifest/components.json).
+# Each add-on is a compose "profile" so a kit only runs what it needs:
+#   docker compose --env-file versions.env --profile core up -d
+#   docker compose --env-file versions.env --profile core --profile radio up -d
+# Ports: 81xx so they never clash with NOMAD (8080) or its Supply Depot apps.
+name: bugout-brain
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: "5m"}
+
+services:
+  ntfy:                      # local push alerts to phones on the kit's Wi-Fi
+    <<: *defaults
+    profiles: [core]
+    image: docker.io/binwiederhier/ntfy:${NTFY_TAG}
+    command: serve
+    environment:
+      NTFY_BASE_URL: http://brain.local:8101
+      NTFY_AUTH_DEFAULT_ACCESS: read-only   # phones can subscribe; only the box (token) can publish
+      NTFY_AUTH_FILE: /var/lib/ntfy/auth.db
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+    volumes: [/srv/bugout-brain/ntfy:/var/lib/ntfy]
+    ports: ["8101:80"]
+
+  pairdrop:                  # AirDrop-style file sharing between any phones, in the browser
+    <<: *defaults
+    profiles: [core]
+    image: ghcr.io/schlagmichdoch/pairdrop:${PAIRDROP_TAG}
+    ports: ["8102:3000"]
+
+  paperless-redis:
+    <<: *defaults
+    profiles: [records]
+    image: docker.io/library/redis:7-alpine
+    volumes: [/srv/bugout-brain/paperless/redis:/data]
+
+  paperless:                 # document vault: IDs, deeds, insurance, prescriptions
+    <<: *defaults
+    profiles: [records]
+    image: ghcr.io/paperless-ngx/paperless-ngx:${PAPERLESS_TAG}
+    depends_on: [paperless-redis]
+    environment:
+      PAPERLESS_REDIS: redis://paperless-redis:6379
+      PAPERLESS_OCR_LANGUAGE: eng
+      PAPERLESS_URL: http://brain.local:8103
+    volumes:
+      - /srv/bugout-brain/paperless/data:/usr/src/paperless/data
+      - /srv/bugout-brain/paperless/media:/usr/src/paperless/media
+      - /srv/bugout-brain/paperless/consume:/usr/src/paperless/consume
+    ports: ["8103:8000"]
+
+  grocy:                     # pantry, expiry dates, "days of food left"
+    <<: *defaults
+    profiles: [records]
+    image: ghcr.io/linuxserver/grocy:${GROCY_TAG}
+    environment: {PUID: "1000", PGID: "1000", TZ: Etc/UTC}
+    volumes: [/srv/bugout-brain/grocy:/config]
+    ports: ["8104:80"]
+
+  speaches:                  # offline speech-to-text (Whisper) and text-to-speech (Piper)
+    <<: *defaults
+    profiles: [voice]
+    image: ghcr.io/speaches-ai/speaches:${SPEACHES_TAG}
+    volumes: [/srv/bugout-brain/speaches:/home/ubuntu/.cache/huggingface/hub]
+    ports: ["8105:8000"]
+
+  openwebrx:                 # radio receiver in the browser: NOAA weather radio, aircraft, marine (needs RTL-SDR)
+    <<: *defaults
+    profiles: [radio]
+    image: docker.io/slechev/openwebrxplus:${OPENWEBRX_TAG}
+    devices: ["/dev/bus/usb:/dev/bus/usb"]
+    volumes:
+      - /srv/bugout-brain/openwebrx/settings:/var/lib/openwebrx
+      - /srv/bugout-brain/openwebrx/etc:/etc/openwebrx
+    ports: ["8106:8073"]
+
+  meshchat:                  # encrypted off-grid chat over LoRa radios or Wi-Fi (Reticulum)
+    <<: *defaults
+    profiles: [mesh]
+    image: ghcr.io/liamcottle/reticulum-meshchat:${MESHCHAT_TAG}
+    volumes: [/srv/bugout-brain/meshchat:/config]
+    ports: ["8107:8000"]
