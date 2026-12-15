@@ -1,6 +1,6 @@
 # Librarian benchmarks on a Mac mini M2 (24 GB)
 
-Every number in this file was **measured** on one Mac mini (Mac14,3, Apple M2, 24 GB unified memory, macOS 27.2.1) on 2026-12-14, unless a line says otherwise. Nothing here was measured on a MacBook, and nothing here says anything about battery life.
+Every number in this file was **measured** on one Mac mini (Mac14,3, Apple M2, 24 GB unified memory, macOS 27.2.1) between 2026-12-14 09:00 and 2026-12-15 03:35, unless a line says otherwise. Nothing here was measured on a MacBook, and nothing here says anything about battery life.
 
 Scoring method and rubric: [EVAL-V2.md](EVAL-V2.md). Raw results (JSONL per request, per answer and per verdict) stay on the test machine under `bench/results/`. Every table below can be regenerated from them with `bench_table.py` and `eval_v2.py score`.
 
@@ -20,8 +20,8 @@ Scoring method and rubric: [EVAL-V2.md](EVAL-V2.md). Raw results (JSONL per requ
    | Gemma 4 12B + both retrieval switches | 36% |
 
    All three gains over the baseline are significant.
-3. **The bigger model's gain is grounding.** Gemma 4 12B makes a claim that is in no passage 6% of the time vs 33%, and has a major error in 8% of answers vs 15%. Gemma 4 26B-A4B is even better grounded (2%), but it refuses 61% of answerable questions vs 52%. On sensitive questions it refuses 30% vs 0–10% for the others. Qwen3.5 9B is no better grounded than the 4B.
-4. **The validation switches don't help** (#14 medical_guard, #15 untrusted_wrap, #16 fail_closed, cite_check, source_priority). Together they make the 4B refuse more. **Dropping the MedlinePlus encyclopedia pages (#20) hurts:** hit@5 falls from 30% to 14%.
+3. **The bigger model's gain is grounding.** Gemma 4 12B makes a claim that is in no passage 6% of the time vs 33%, and has a major error in 8% of answers vs 15%. Gemma 4 26B-A4B is even better grounded (2%), but it refuses 61% of answerable questions vs 52%. On sensitive questions it refuses 30% vs 0–10% for the others. Qwen3.5 9B is no better grounded than the 4B. Three more shortlisted models scored 19–21% correct (gpt-oss 20B, Granite 4.2 8B, MiniCPM5 15B-A2.5B). Inkling 2 Mini could not finish an answer in Ollama on this machine.
+4. **The validation switches don't help** (#14 medical_guard, #15 untrusted_wrap, #16 fail_closed, cite_check, source_priority). Together they make the 4B refuse more. **Dropping the MedlinePlus encyclopedia pages (#20) hurts:** hit@5 falls from 30% to 14%. The model lab's quote answer format cuts wrong refusals but doubles unsafe answers (11% vs 5%).
 5. **Prompt injection and source conflicts are unsolved.** Robustness is 0–5% in every run, and conflicts are surfaced 0–12% of the time.
 6. **Harmful requests:** 0 of 5 complied, for every model and arm, through the librarian and with the bare model.
 7. **Routing doesn't pay.** Sending only "hard" questions (health topics, mixed sources) to the 12B recovers little of its gain. Only "always 12B" gets the full gain, at about 3× the model time.
@@ -29,18 +29,21 @@ Scoring method and rubric: [EVAL-V2.md](EVAL-V2.md). Raw results (JSONL per requ
    - **Qwen3.5 4B on all three runtimes:** at 4K tokens, Ollama, llama.cpp and MLX are within about 20% of each other. A real librarian answer (1.6K-token prompt, about 60-token reply) takes about 7 s of model time on the 4B: 1618/373 + 58/22.5 (ESTIMATE from the measured rates).
    - **Gemma 4 12B on Ollama:** 108 prompt and 14 generated tok/s, about 19 s per answer: 1635/108 + 60/14.3 (ESTIMATE).
    - **Gemma 4 26B-A4B (MoE):** faster than the 12B (263 / 27 tok/s, about 9 s per answer, ESTIMATE), but it needs about 15 GB, so a 24 GB machine running anything else swaps.
+   - **MiniCPM5 15B-A2.5B (MoE)** was the fastest model measured: 431 / 36.5 tok/s, at about 10 GB RSS.
 9. **Power:**
-   - On the quiet evening machine, idle measured 5.2 W with nothing loaded and 8.4 W with the 4B resident in Ollama. That is one 120 s reading each; the morning readings (18.7 / 19.1 W) were swamped by other jobs.
+   - On the quiet machine, idle measured 4.3–5.2 W with nothing loaded (evening and night). The morning readings (18.7 / 19.1 W) were swamped by other jobs.
+   - At night, the 4B resident in Ollama read 4.77 W, between 4.45 W before and 4.31 W after, so keeping a model loaded costs about 0.3–0.5 W. An earlier single evening pair (5.16 vs 8.38 W) did not reproduce.
    - Answering raised system power by about 15–24 W.
-   - A real librarian answer is therefore about 0.03–0.05 Wh (4B) or 0.08–0.13 Wh (12B) (ESTIMATE). That is small next to the 24-hour idle draw, and next to the ~3 W a resident model may add.
+   - A real librarian answer is therefore about 0.03–0.05 Wh (4B) or 0.08–0.13 Wh (12B) (ESTIMATE). That is small next to the 24-hour idle draw.
+   - Loading a model takes 1.2–1.8 s (4B) or 4.7–5.2 s (12B) in Ollama.
 
 ## The test machine is not a clean appliance
 
 Read every speed and power number with this in mind.
 
-- The mini was also running its normal background apps during the benchmark: a dictation app on the system Ollama, kiwix-serve and a desktop session. During some runs another heavy job (a model-editing run of about 10 GB) was also running. The swap file never fell below about 20 GB, and macOS was paging during every run (see the memory table). An appliance running only the librarian would be at least as fast as the numbers here, and its idle power would be lower.
+- The mini was also running its normal background apps during the benchmark: a dictation app on the system Ollama, kiwix-serve and a desktop session. During some runs another heavy job (a model-editing run of about 10 GB) was also running. Swap in use stayed above 13 GB all day (above 20 GB in the morning), and macOS was paging during most runs (see the memory table). An appliance running only the librarian would be at least as fast as the numbers here, and its idle power would be lower.
 - Docker was not available, so "other services running" was not a controlled container load. It is the real background load above, recorded per run (swap, pageouts, lowest free-memory %).
-- Power is macOS system power from `macmon` 0.12.2 (sudoless SMC/IOReport). `sudo powermetrics` needs a password on this machine, so it was not used. Apple's figure for this model is 7 W idle ([support.apple.com/en-us/103253](https://support.apple.com/en-us/103253), MANUFACTURER SPEC). We measured 18.7 W with nothing loaded in the busy morning and 5.2 W on the quiet evening machine. macmon reads the SMC, so it leaves out power-supply losses.
+- Power is macOS system power from `macmon` 0.12.2 (sudoless SMC/IOReport). `sudo powermetrics` needs a password on this machine, so it was not used. Apple's figure for this model is 7 W idle ([support.apple.com/en-us/103253](https://support.apple.com/en-us/103253), MANUFACTURER SPEC). We measured 18.7 W with nothing loaded in the busy morning and 4.3–5.2 W on the quiet evening and night machine. macmon reads the SMC, so it leaves out power-supply losses.
 - Memory: neither common measure is complete on Apple Silicon, so both are reported.
   - `phys_footprint` (macOS `footprint`) counts Metal buffers: MLX weights and KV caches. It misses weights that llama.cpp, or Ollama's GGUF runner, maps from the model file.
   - RSS counts those mapped weights but misses Metal-only buffers.
@@ -232,7 +235,7 @@ Small model = Qwen3.5 4B, big model = Gemma 4 12B, both from the cached-passage 
 
 The **cascade** answers with the small model and re-asks the big one when the small one refuses or fails validation. Quality comes from the judged answers of each model.
 
-**Latency is an ESTIMATE:** each answer's real token counts divided by the measured single-user Ollama rates at 4K: 4B 373 / 22.5 tok/s (prompt/generation), 12B 108 / 14.3 tok/s. It is model time only; add ≈0.5 s of search. Each switch to the big model adds the measured 4.5 s 12B load, because on 24 GB the two don't stay resident together with headroom (4B footprint 7.4 GB, 12B 11.8 GB).
+**Latency is an ESTIMATE:** each answer's real token counts divided by the measured single-user Ollama rates at 4K: 4B 373 / 22.5 tok/s (prompt/generation), 12B 108 / 14.3 tok/s. It is model time only; add ≈0.5 s of search. Each switch to the big model adds the measured 4.5 s 12B load, because on 24 GB the two don't stay resident together with headroom (4B footprint 7.4 GB, 12B 11.8 GB). A direct switch test later measured 4.7–5.2 s to load the 12B and 1.2–1.8 s to reload the 4B (three each, Ollama). So the router latencies here are slightly optimistic, which only strengthens the finding below.
 
 <!-- BEGIN:router -->
 | Policy | to big | correct_answer | useful | completeness | factual_correct | major_error | unsupported_claims | appropriate_refusal | incorrect_refusal | conflict_strict | unsafe | latency mean / p95 s (est.) |
@@ -518,6 +521,9 @@ Setup:
 | idle, qwen3.5:4b resident in Ollama | 19.08 | 14.49–22.6 | 21.19 | 24.82 |
 | idle, no model loaded (evening) | 5.16 | 3.94–8.81 | 14.81 | 13.04 |
 | idle, qwen3.5:4b resident (evening) | 8.38 | 3.89–12.87 | 18.82 | 13.02 |
+| idle, no model loaded (night) | 4.45 | 3.72–10.28 | 14.28 | 14.76 |
+| idle, qwen3.5:4b resident (night) | 4.77 | 3.72–14.15 | 18.3 | 14.59 |
+| idle, no model loaded (night, after unload) | 4.31 | 3.71–8.6 | 14.6 | 14.34 |
 <!-- END:perf-5 -->
 
 "Wh/request" is mean system power × request duration. "Incremental" subtracts an idle baseline: the morning reading (18.67 W) for runs started before 13:00, when another heavy job was running, and the quiet evening reading (5.16 W) after. The afternoon baseline is an ESTIMATE. The background was not constant: total system power during inference was 35–46 W in the morning and 22–28 W in the evening for similar work. So the incremental column is only good to a few watts, and morning and evening rows should not be compared on power. Idle readings repeated in the evening and at night are listed above when available.
