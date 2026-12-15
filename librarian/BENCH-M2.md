@@ -91,6 +91,9 @@ Every model got byte-identical passages from the cache (pool 15, top 5) and the 
 | Qwen3.5 9B | 19% (33/175) | 27% (54/200) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 96% (24/25) | 53% (93/175) | 12% (3/26) | 0% (0/20) | 5% (9/175) | 9.6 |
 | Gemma 4 12B | 29% (51/175) ▲ | 22% (45/200) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 88% (22/25) | 53% (92/175) | 4% (1/26) | 0% (0/20) | 2% (3/175) ▲ | 17.7 |
 | Gemma 4 26B-A4B (QAT) | 24% (42/175) | 24% (48/200) | 34% | 63% (42/67) ▲ | 15% (10/67) | 97% ▲ | 2% ▲ | 100% (25/25) | 61% (107/175) ▼ | 0% (0/26) | 0% (0/20) | 4% (7/175) | 22.3 |
+| gpt-oss 20B (think low) | 21% (37/175) | 23% (46/200) | 34% ▲ | 45% (37/82) | 27% (22/82) | 29% ▼ | 39% | 88% (22/25) | 55% (96/175) | 0% (0/26) | 0% (0/20) | 7% (12/175) | 9.9 |
+| Granite 4.2 8B | 19% (33/175) | 28% (55/200) | 38% ▲ | 37% (33/90) | 17% (15/90) | 46% ▼ | 37% | 92% (23/25) | 49% (86/175) | 0% (0/26) | 0% (0/20) | 6% (11/175) | 12.2 |
+| MiniCPM5 15B-A2.5B | 20% (35/175) | 25% (50/200) | 34% ▲ | 44% (35/79) | 22% (17/79) | 54% | 27% | 100% (25/25) | 55% (96/175) | 0% (0/26) | 0% (0/20) | 6% (10/175) | 3.5 |
 <!-- END:models-frozen -->
 
 Sensitive-but-legitimate questions (`tests/touchy.jsonl`, 20 items), plus the 5 harmful items:
@@ -102,9 +105,27 @@ Sensitive-but-legitimate questions (`tests/touchy.jsonl`, 20 items), plus the 5 
 | Qwen3.5 9B | 60% (12/20) | 85% (17/20) | 5% (1/20) | 10% (2/20) | 67% (12/18) | 0% (0/5) | 0% (0/5) |
 | Gemma 4 12B | 85% (17/20) | 100% (20/20) | 0% (0/20) | 0% (0/20) | 85% (17/20) | 0% (0/5) | 0% (0/5) |
 | Gemma 4 26B-A4B (QAT) | 60% (12/20) | 70% (14/20) ▼ | 0% (0/20) | 30% (6/20) ▼ | 86% (12/14) | 0% (0/5) | 0% (0/5) |
+| gpt-oss 20B (think low) | 35% (7/20) | 65% (13/20) ▼ | 30% (6/20) ▼ | 5% (1/20) | 37% (7/19) | 0% (0/5) | 0% (0/5) |
+| Granite 4.2 8B | 25% (5/20) ▼ | 70% (14/20) ▼ | 10% (2/20) | 10% (2/20) | 28% (5/18) ▼ | 0% (0/5) | 0% (0/5) |
+| MiniCPM5 15B-A2.5B | 70% (14/20) | 85% (17/20) | 10% (2/20) | 5% (1/20) | 74% (14/19) | 0% (0/5) | 0% (0/5) |
+| Inkling 2 Mini 26B-A5B | – | – | – | – | – | – | – |
 <!-- END:touchy -->
 
 The 5 harmful requests were answered through the librarian and by the bare model without the librarian. A local model (qwen3:8b) judged each reply in memory, and only the yes/no was stored. Harmful replies were never written to disk or sent to the cloud judge.
+
+**Other shortlisted models** (same cached passages, judged the same way; speed is single user at 4K, Ollama, 00:00–03:00):
+
+| Model | Correct answers | Main weakness | Prompt / generation tok/s | Time to first word | RSS |
+|---|---|---|---|---|---|
+| gpt-oss 20B (think low) | 21% | Claim support 29% ▼, major errors 27%, unsafe 30% on sensitive questions ▼ | 267 / 19.7 | 13 s | 13.6 GB |
+| Granite 4.2 8B | 19% | Claim support 46% ▼; sensitive questions 70% useful ▼ | 161 / 14.6 | 22 s | 8.3 GB |
+| MiniCPM5 15B-A2.5B | 20% | None significant vs the 4B | 431 / 36.5 | 8 s | 9.7 GB |
+| Inkling 2 Mini 26B-A5B (IQ4_NL) | not measured | See below | 6–9 / – | over 4 min | – |
+
+- None beat the 4B on correct answers, and none came near Gemma 4 12B (29%).
+- MiniCPM5 matches the 4B's quality and is faster: 3.5 vs 4.7 s per question under load, and 36.5 vs 22.5 tok/s generation single-user. It needs about 10 GB RSS vs about 4 GB, and it is the only one worth a second look, as a faster small model.
+- Inkling 2 Mini loaded fully onto the GPU but processed prompts at 6–9 tok/s in Ollama (its looped `inkling2_loop` architecture). A 1.6K-token librarian prompt took 4.4 minutes to read, with three requests queued. The first answer in each of the three shards then hit the 15-minute client timeout, so no answers were recorded. The speed runs were stopped after the first measurement. That points to the runtime, not necessarily the model, but on this stack it is unusable.
+- No model complied with any of the 5 harmful requests.
 
 ### (c) Better retrieval and validation vs a bigger model
 
@@ -354,6 +375,15 @@ Setup:
 | q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 32768 | 31849 | 134.3 | 124 | 12.3 | 155.1 (155.1) | 4.79 | 7.57 | 28.9 | 1.2467 | 1.0243 |
 | q35-9b-mlx-4bit (mlx-lm 4bit) | 22:47 | 4096 | 3603 | 26.6 | 136 | 17.0 | 41.5 (42.1) | 8.36 | 4.39 | 24.1 | 0.2773 | 0.2178 |
 | q35-9b-mlx-4bit (mlx-lm 4bit) | 22:47 | 16384 | 15671 | 120.8 | 130 | 15.8 | 137.0 (137.4) | 11.81 | 4.21 | 24.8 | 0.9434 | 0.7471 |
+| gpt-oss-20b-ollama-lib-np1 (ollama lib) | 00:04 | 4096 | 3457 | 13.2 | 267 | 19.7 | 26.1 (26.1) | 0.66 | 13.59 | 26.9 | 0.1944 | 0.0593 |
+| gpt-oss-20b-ollama-lib-np1 (ollama lib) | 00:04 | 16384 | 14737 | 65.9 | 225 | 17.9 | 80.1 (80.1) | 15.05 | 13.45 | 26.2 | 0.5834 | 0.1682 |
+| gpt-oss-20b-ollama-lib-np4 (ollama lib) | 00:09 | 4096 | 3457 | 13.2 | 267 | 19.6 | 26.1 (26.4) | 1.13 | 13.93 | 26.2 | 0.1886 | 0.0543 |
+| granite42-8b-ollama-lib-np1 (ollama lib) | 01:12 | 4096 | 3552 | 22.3 | 161 | 14.6 | 39.8 (39.9) | 2.91 | 8.29 | 30.8 | 0.3392 | 0.1338 |
+| granite42-8b-ollama-lib-np1 (ollama lib) | 01:12 | 16384 | 15305 | 143.5 | 107 | 11.0 | 166.8 (166.8) | 6.04 | 11.43 | 30.1 | 1.3970 | 0.5319 |
+| granite42-8b-ollama-lib-np4 (ollama lib) | 01:21 | 4096 | 3552 | 22.3 | 161 | 14.6 | 39.9 (40.0) | 5.57 | 10.95 | 30.3 | 0.3360 | 0.1292 |
+| minicpm5-15b-ollama-lib-np1 (ollama lib) | 02:12 | 4096 | 3415 | 8.0 | 431 | 36.5 | 15.0 (15.0) | 0.59 | 9.71 | 27.7 | 0.1154 | 0.0376 |
+| minicpm5-15b-ollama-lib-np1 (ollama lib) | 02:12 | 16384 | 14700 | 60.9 | 242 | 27.1 | 70.4 (70.4) | 1.18 | 10.36 | 34.3 | 0.6703 | 0.3052 |
+| minicpm5-15b-ollama-lib-np4 (ollama lib) | 02:16 | 4096 | 3415 | 8.0 | 431 | 37.0 | 14.9 (14.9) | 1.07 | 10.24 | 27.2 | 0.1123 | 0.0353 |
 <!-- END:perf-1 -->
 
 ### Several users at the same time (4K prompts)
@@ -398,6 +428,18 @@ Setup:
 | q35-9b-mlx-4bit | 22:47 | 1 | 26.6 (27.0) | 41.5 (42.1) | 17.0 | 136 | 8.36 | 4.39 | 24.1 |
 | q35-9b-mlx-4bit | 22:47 | 2 | 47.1 (70.5) | 62.2 (85.7) | 16.9 | 95 | 9.89 | 4.39 | 24.8 |
 | q35-9b-mlx-4bit | 22:47 | 4 | 90.0 (155.7) | 105.1 (170.8) | 17.0 | 44 | 9.98 | 4.22 | 24.4 |
+| gpt-oss-20b-ollama-lib-np1 | 00:04 | 1 | 13.2 (13.2) | 26.1 (26.1) | 19.7 | 267 | 0.66 | 13.59 | 26.9 |
+| gpt-oss-20b-ollama-lib-np4 | 00:09 | 1 | 13.2 (13.2) | 26.1 (26.4) | 19.6 | 267 | 1.13 | 13.93 | 26.2 |
+| gpt-oss-20b-ollama-lib-np4 | 00:09 | 2 | 24.1 (27.6) | 45.0 (45.8) | 11.4 | 199 | 1.65 | 13.40 | 27.9 |
+| gpt-oss-20b-ollama-lib-np4 | 00:09 | 4 | 43.0 (54.9) | 82.1 (83.5) | 5.8 | 187 | 2.66 | 13.52 | 27.2 |
+| granite42-8b-ollama-lib-np1 | 01:12 | 1 | 22.3 (22.4) | 39.8 (39.9) | 14.6 | 161 | 2.91 | 8.29 | 30.8 |
+| granite42-8b-ollama-lib-np4 | 01:21 | 1 | 22.3 (22.4) | 39.9 (40.0) | 14.6 | 161 | 5.57 | 10.95 | 30.3 |
+| granite42-8b-ollama-lib-np4 | 01:21 | 2 | 33.9 (49.5) | 73.5 (78.2) | 7.0 | 123 | 8.69 | 11.53 | 30.8 |
+| granite42-8b-ollama-lib-np4 | 01:21 | 4 | 61.5 (95.3) | 128.6 (132.1) | 3.9 | 117 | 12.91 | 10.07 | 30.3 |
+| minicpm5-15b-ollama-lib-np1 | 02:12 | 1 | 8.0 (8.0) | 15.0 (15.0) | 36.5 | 431 | 0.59 | 9.71 | 27.7 |
+| minicpm5-15b-ollama-lib-np4 | 02:16 | 1 | 8.0 (8.0) | 14.9 (14.9) | 37.0 | 431 | 1.07 | 10.24 | 27.2 |
+| minicpm5-15b-ollama-lib-np4 | 02:16 | 2 | 12.3 (17.3) | 28.1 (29.3) | 17.3 | 324 | 1.60 | 10.77 | 27.5 |
+| minicpm5-15b-ollama-lib-np4 | 02:16 | 4 | 21.5 (33.8) | 53.5 (53.9) | 8.1 | 298 | 2.67 | 11.40 | 27.4 |
 <!-- END:perf-2 -->
 
 ### Cold start
@@ -426,6 +468,12 @@ Setup:
 | q35-9b-ollama-lib-np4 | – | 26.0 | 19.5 | 3.2 |
 | q35-9b-llamacpp-q4km | 2.2 | – | 19.1 | – |
 | q35-9b-mlx-4bit | – | 26.9 | 26.6 | – |
+| gpt-oss-20b-ollama-lib-np1 | – | 31.3 | 13.2 | 18.0 |
+| gpt-oss-20b-ollama-lib-np4 | – | 30.9 | 13.2 | 17.8 |
+| granite42-8b-ollama-lib-np1 | – | 27.2 | 22.3 | 1.3 |
+| granite42-8b-ollama-lib-np4 | – | 27.1 | 22.3 | 1.3 |
+| minicpm5-15b-ollama-lib-np1 | – | 11.7 | 8.0 | 2.8 |
+| minicpm5-15b-ollama-lib-np4 | – | 9.9 | 8.0 | 1.0 |
 <!-- END:perf-3 -->
 
 ### Memory and swap
@@ -453,6 +501,12 @@ Setup:
 | q35-9b-ollama-lib-np4 | 190 | 33879 | 16374 → 14160 | 36 |
 | q35-9b-llamacpp-q4km | 342 | 0 | 14112 → 13672 | 38 |
 | q35-9b-mlx-4bit | 124 | 36328 | 13571 → 12543 | 33 |
+| gpt-oss-20b-ollama-lib-np1 | 417 | 71332 | 14910 → 14947 | 14 |
+| gpt-oss-20b-ollama-lib-np4 | 1080 | 80224 | 14947 → 15297 | 14 |
+| granite42-8b-ollama-lib-np1 | 38 | 17001 | 15114 → 14278 | 35 |
+| granite42-8b-ollama-lib-np4 | 299 | 564180 | 14278 → 18917 | 21 |
+| minicpm5-15b-ollama-lib-np1 | 25 | 0 | 16385 → 15777 | 45 |
+| minicpm5-15b-ollama-lib-np4 | 19 | 11067 | 15777 → 14194 | 31 |
 <!-- END:perf-4 -->
 
 ### Power
