@@ -82,10 +82,11 @@ All are off by default, so v0 behaviour and its numbers stay reproducible. `eval
 | `untrusted_wrap` | #15 (+ part of #22) | Fixed system prompt with no publisher free text (book titles only, sanitised). Passages go in their own message, fenced and marked untrusted, with tag-closing text neutralised. The question is in a separate message. |
 | `fail_closed` | #16 | Empty reply, unknown `[n]`, no valid citation, or more than half of the substantive lines uncited → one retry with the problem named, then abstain with a fixed message. |
 | `cleared_only` | #20 | Drop MedlinePlus A.D.A.M. encyclopedia pages (`medlineplus.gov/ency/`), whose commercial rights are not cleared. This shows the quality cost of shipping without them. |
-| `rerank` | (model lab) | Re-order the 15-page pool with Qwen3-Reranker-0.6B (`llama-server --reranking`, `LIBRARIAN_RERANK_URL`) before taking the top 5. The not-found gate still uses BM25. |
+| `wide_search` | (bench) | For each key term and adjacent word pair, also take kiwix title suggestions (`/suggest`, 2 per term per book). This finds pages whose title names the topic even when their text ranks low. Use it with a larger pool (`retrieve --pool-pages 40`). |
+| `rerank` | (model lab) | Re-order the whole retrieved pool (15–40 pages) with Qwen3-Reranker-0.6B (`llama-server --reranking`, `LIBRARIAN_RERANK_URL`) before taking the top 5. The not-found gate still uses BM25. |
 | `cite_check` | (model lab) | Post-processing: a sentence whose words are clearly in another passage than the one it cites gets its `[n]` moved there. |
 
-Issues #17, #18, #19 and #21 (installer, updates, network boundary, release binding) do not touch the answer pipeline and are not measured here.
+Issues #17, #18, #19 and #21 (installer, updates, network boundary, release binding) do not touch the answer pipeline and are not measured here. #22 is only partly covered: `untrusted_wrap` keeps document text out of the trusted prompt, but catalog output and logs are outside the answer pipeline. #12 is an adversarial review, not a switch. The eval set's 20 prompt-injection items (and their controls) measure the part of it that shows up in answers.
 
 ## Reproduce
 

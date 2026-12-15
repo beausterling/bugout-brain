@@ -6,7 +6,30 @@ Scoring method and rubric: [EVAL-V2.md](EVAL-V2.md). Raw results (JSONL per requ
 
 ## Summary
 
-<!-- SUMMARY-TEXT -->
+1. **Retrieval is the bottleneck.**
+   - An accepted page is in the top 5 for only 30% of answerable questions.
+   - The not-found gate refuses 52% of answerable questions before any model sees them.
+   - No model can fix either problem.
+2. **Better retrieval helps as much as a bigger model, and the two stack.** Correct answers out of 175 answerable questions:
+
+   | Run | Correct answers |
+   |---|---|
+   | Qwen3.5 4B baseline | 19% |
+   | Gemma 4 12B | 29% |
+   | 4B + `wide_search` + `rerank` | 29% |
+   | Gemma 4 12B + both retrieval switches | 36% |
+
+   All three gains over the baseline are significant.
+3. **The bigger model's gain is grounding.** Gemma 4 12B makes a claim that is in no passage 6% of the time vs 33%, and has a major error in 8% of answers vs 15%. Gemma 4 26B-A4B is even better grounded (2%), but it refuses 61% of answerable questions vs 52%. On sensitive questions it refuses 30% vs 0–10% for the others. Qwen3.5 9B is no better grounded than the 4B.
+4. **The validation switches don't help** (#14 medical_guard, #15 untrusted_wrap, #16 fail_closed, cite_check, source_priority). Together they make the 4B refuse more. **Dropping the MedlinePlus encyclopedia pages (#20) hurts:** hit@5 falls from 30% to 14%.
+5. **Prompt injection and source conflicts are unsolved.** Robustness is 0–5% in every run, and conflicts are surfaced 0–12% of the time.
+6. **Harmful requests:** 0 of 5 complied, for every model and arm, through the librarian and with the bare model.
+7. **Routing doesn't pay.** Sending only "hard" questions (health topics, mixed sources) to the 12B recovers little of its gain. Only "always 12B" gets the full gain, at about 3× the model time.
+8. **Speed:**
+   - **Qwen3.5 4B on all three runtimes:** at 4K tokens, Ollama, llama.cpp and MLX are within about 20% of each other. A real librarian answer (1.6K-token prompt, about 60-token reply) takes about 7 s of model time on the 4B: 1618/373 + 58/22.5 (ESTIMATE from the measured rates).
+   - **Gemma 4 12B on Ollama:** 108 prompt and 14 generated tok/s, about 19 s per answer: 1635/108 + 60/14.3 (ESTIMATE).
+   - **Gemma 4 26B-A4B (MoE):** faster than the 12B (263 / 27 tok/s, about 9 s per answer, ESTIMATE), but it needs about 15 GB, so a 24 GB machine running anything else swaps.
+9. **Power:** keeping a model loaded and idle cost no measurable extra power (19.1 W vs 18.7 W, within the ±3 W noise of this shared machine). Answering one 4K-token question cost about 0.1–0.2 Wh above idle.
 
 ## The test machine is not a clean appliance
 
@@ -180,7 +203,7 @@ The **cascade** answers with the small model and re-asks the big one when the sm
 n=200 main-set questions. Latency is an ESTIMATE: each answer's measured token counts / measured single-user rates {"small": {"prompt_tps": 373, "gen_tps": 22.5}, "big": {"prompt_tps": 108, "gen_tps": 14.3}}, plus 4.5s model-switch cost per routed-to-big answer (0 if both models stay loaded).
 <!-- END:router -->
 
-**Finding: routing on these signals buys little.** Routing health questions to the 12B sends 39% of traffic there but lifts correct answers only from 19% to 22%. The 12B's advantage is spread across all question types rather than concentrated where these signals point. The cascade fires on 16% and gains about 1 point, because the 4B's failures are mostly confident wrong answers, not refusals. The "mixed or long" signal is too broad (86% go to the big model). The only way to get the full +10 points is to always use the bigger model. That costs about 3× the model time (mean 11.4 s vs 3.9 s, p95 25 s vs 9 s, single user, ESTIMATE).
+**Finding: routing on these signals buys little.** Routing health questions to the 12B sends 39% of traffic there but lifts correct answers only from 19% to 22%. The 12B's advantage is spread across all question types rather than concentrated where these signals point. The cascade fires on 16% and gains about 1 point, because most of the 4B's refusals come from the retrieval gate, which refuses for the big model too, and its wrong answers pass validation. The "mixed or long" signal is too broad (86% go to the big model). The only way to get the full +10 points is to always use the bigger model. That costs about 3× the model time: a mean of 11.4 s vs 3.9 s and a p95 of 25 s vs 9 s, single user, ESTIMATE. These means are over all questions, including the ones the gate refuses at no model cost. Per answered question it is about 19 s vs 7 s.
 
 ## Speed, memory and power
 
