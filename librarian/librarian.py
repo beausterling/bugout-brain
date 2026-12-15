@@ -280,8 +280,9 @@ def bm25(query_terms, docs, k1=1.2, b=0.75):
 # ---------------------------------------------------------------- the librarian
 
 class Librarian:
-    def __init__(self, kiwix=None, public_kiwix=None, ollama=None, model=None, catalog=None, options=None,
-                 rerank=None, cite_check=None, answer_format=None):
+    def __init__(self, kiwix=None, public_kiwix=None, ollama=None, model=None, catalog=None,
+                 rerank=None, cite_check=None, answer_format=None, options=None):
+        # positional order matches main (eval.py passes rerank, cite_check, answer_format by position)
         opts = DEFAULTS["options"] if options is None else options
         if isinstance(opts, str):
             opts = [o.strip() for o in opts.split(",") if o.strip()]
@@ -921,8 +922,8 @@ def main():
     v.add_argument("--port", type=int, default=8110)
     args = ap.parse_args()
 
-    lib = Librarian(args.kiwix, args.public_kiwix, args.ollama, args.model, args.catalog, args.options,
-                    args.rerank, args.cite_check, args.answer_format)
+    lib = Librarian(args.kiwix, args.public_kiwix, args.ollama, args.model, args.catalog,
+                    args.rerank, args.cite_check, args.answer_format, options=args.options)
     if args.cmd == "ask":
         r = lib.ask(" ".join(args.question))
         if args.json:

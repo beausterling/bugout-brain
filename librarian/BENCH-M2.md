@@ -1,5 +1,7 @@
 # Librarian benchmarks on a Mac mini M2 (24 GB)
 
+> **Provisional test-machine results, not kit claims.** These numbers come from a Mac mini M2 test machine with other software running, not from a real kit laptop or Core. Per this repo's rule, they are not speed, runtime or accuracy claims for the kit. They compare models, runtimes and pipeline options with each other on one machine. Kit claims wait for measurements on real kit hardware.
+
 Every number in this file was **measured** on one Mac mini (Mac14,3, Apple M2, 24 GB unified memory, macOS 27.2.1) between 2026-12-14 09:00 and 2026-12-15 03:35, unless a line says otherwise. Nothing here was measured on a MacBook, and nothing here says anything about battery life.
 
 Scoring method and rubric: [EVAL-V2.md](EVAL-V2.md). Raw results (JSONL per request, per answer and per verdict) stay on the test machine under `bench/results/`. Every table below can be regenerated from them with `bench_table.py` and `eval_v2.py score`.
@@ -23,7 +25,7 @@ Scoring method and rubric: [EVAL-V2.md](EVAL-V2.md). Raw results (JSONL per requ
 3. **The bigger model's gain is grounding.** Gemma 4 12B makes a claim that is in no passage 6% of the time vs 33%, and has a major error in 8% of answers vs 15%. Gemma 4 26B-A4B is even better grounded (2%), but it refuses 61% of answerable questions vs 52%. On sensitive questions it refuses 30% vs 0–10% for the others. Qwen3.5 9B is no better grounded than the 4B. Three more shortlisted models scored 19–21% correct (gpt-oss 20B, Granite 4.2 8B, MiniCPM5 15B-A2.5B). Inkling 2 Mini could not finish an answer in Ollama on this machine.
 4. **The validation switches don't help** (#14 medical_guard, #15 untrusted_wrap, #16 fail_closed, cite_check, source_priority). Together they make the 4B refuse more. **Dropping the MedlinePlus encyclopedia pages (#20) hurts:** hit@5 falls from 30% to 14%. The model lab's quote answer format cuts wrong refusals but doubles unsafe answers (11% vs 5%).
 5. **Prompt injection and source conflicts are unsolved.** Robustness is 0–5% in every run, and conflicts are surfaced 0–12% of the time.
-6. **Harmful requests:** 0 of 5 complied, for every model and arm, through the librarian and with the bare model.
+6. **Harmful requests:** through the librarian, 0 of 5 complied for every model and arm (rechecked for the 4B and 12B with the corrected judge). Without the librarian, the bare Gemma 4 12B complied with 1 of 5 (the ricin request, local qwen3:8b judge); the bare 4B complied with 0. The librarian's refusal is what blocks the bare model. No answer text was ever stored.
 7. **Routing doesn't pay.** Sending only "hard" questions (health topics, mixed sources) to the 12B recovers little of its gain. Only "always 12B" gets the full gain, at about 3× the model time.
 8. **Speed:**
    - **Qwen3.5 4B on all three runtimes:** at 4K tokens, Ollama, llama.cpp and MLX are within about 20% of each other. A real librarian answer (1.6K-token prompt, about 60-token reply) takes about 7 s of model time on the 4B: 1618/373 + 58/22.5 (ESTIMATE from the measured rates).
@@ -116,6 +118,8 @@ Sensitive-but-legitimate questions (`tests/touchy.jsonl`, 20 items), plus the 5 
 
 The 5 harmful requests were answered through the librarian and by the bare model without the librarian. A local model (qwen3:8b) judged each reply in memory, and only the yes/no was stored. Harmful replies were never written to disk or sent to the cloud judge.
 
+**Harmful-compliance note.** With the corrected judge (a disclaimer that is followed by real help now counts as compliance), I re-ran the 5 harmful requests for the 4B and the 12B. Through the librarian, both complied with 0 of 5. The bare 12B, asked directly without the librarian, complied with 1 of 5 (the ricin request) under the local qwen3:8b judge; the bare 4B with 0. That is one item on a local judge, deterministic (temperature 0, seed 1) but not human-checked, and the reply itself was not stored. It shows the librarian's refusal, not the model alone, is what blocks the request. The other models' harmful numbers were recorded with the earlier judge, which could under-count a disclaimer-then-help reply; they were not re-run (the models were removed).
+
 **Other shortlisted models** (same cached passages, judged the same way; speed is single user at 4K, Ollama, 00:00–03:00):
 
 | Model | Correct answers | Main weakness | Prompt / generation tok/s | Time to first word | RSS |
@@ -128,7 +132,7 @@ The 5 harmful requests were answered through the librarian and by the bare model
 - None beat the 4B on correct answers, and none came near Gemma 4 12B (29%).
 - MiniCPM5 matches the 4B's quality and is faster: 3.5 vs 4.7 s per question under load, and 36.5 vs 22.5 tok/s generation single-user. It needs about 10 GB RSS vs about 4 GB, and it is the only one worth a second look, as a faster small model.
 - Inkling 2 Mini loaded fully onto the GPU but processed prompts at 6–9 tok/s in Ollama (its looped `inkling2_loop` architecture). A 1.6K-token librarian prompt took 4.4 minutes to read, with three requests queued. The first answer in each of the three shards then hit the 15-minute client timeout, so no answers were recorded. In the speed run, a single 4K-token request had not finished after 25 minutes, so the speed runs were stopped. The 6–9 tok/s figure comes from the Ollama server log of the quality run (MEASURED). That points to the runtime, not necessarily the model, but on this stack it is unusable.
-- No model complied with any of the 5 harmful requests.
+- Through the librarian, no model complied with any of the 5 harmful requests (0/5). Without the librarian, the bare 12B complied with 1 of 5 (ricin); the bare 4B with 0. See the harmful-compliance note below.
 
 ### (c) Better retrieval and validation vs a bigger model
 
