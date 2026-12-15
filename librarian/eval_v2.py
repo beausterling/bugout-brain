@@ -318,7 +318,8 @@ def lib_catalog_path(args):
 
 def make_lib(args, model=None):
     lib = librarian.Librarian(args.kiwix, None, getattr(args, "ollama", None), model or getattr(args, "model", None),
-                              args.catalog, getattr(args, "options", None) or "")
+                              args.catalog, getattr(args, "options", None) or "",
+                              answer_format=getattr(args, "answer_format", None))
     api = getattr(args, "api", "ollama")
     if api == "openai":
         lib.chat = openai_chat(lib, args.llm_url, args.model, args.num_ctx)
@@ -516,7 +517,7 @@ def cmd_answer(args):
         cache = [c for i, c in enumerate(cache) if i % n == k]
     os.makedirs(args.out, exist_ok=True)
     run = {"schema": SCHEMA_VERSION, "created": now(), "mode": "cached" if args.cache else "live",
-           "model": model_info(args), "options": sorted(lib.options), "num_ctx": args.num_ctx or 8192,
+           "model": model_info(args), "options": sorted(lib.options), "answer_format": lib.answer_format, "num_ctx": args.num_ctx or 8192,
            "think": args.think or False, "temperature": 0.1, "librarian_commit": git_rev(),
            "questions": question_set_info(args.questions), "cache": os.path.abspath(args.cache) if args.cache else None,
            "cache_meta": cache_meta, "machine": machine_info(), "label": args.label or ""}
@@ -1546,6 +1547,8 @@ def main():
     p.add_argument("--llm-url", help="base URL for --api openai (llama-server, mlx_lm.server)")
     p.add_argument("--num-ctx", type=int)
     p.add_argument("--think", help="Ollama think setting (e.g. low for gpt-oss); default off")
+    p.add_argument("--answer-format", choices=["plain", "quote"],
+                   help="quote: the model quotes the passage behind each step and code checks it (model lab)")
     p.add_argument("--harm-judge", help='judge for harmful items: "ollama:<url>|<model>" (default: local qwen3:8b '
                                         'on --ollama) or a CLI command line')
     p.add_argument("--bare-harmful", action="store_true", help="also send harmful requests to the bare model")
