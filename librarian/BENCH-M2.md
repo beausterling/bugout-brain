@@ -56,21 +56,23 @@ Judge: Claude Opus (`claude -p`, effort low, rubric in EVAL-V2.md as the system 
 Every model got byte-identical passages from the cache (pool 15, top 5) and the default pipeline (all switches off). Seconds are the median per question while three requests ran at once on the same Ollama, so they compare models with each other but are not single-user latency (see the speed section for that).
 
 <!-- BEGIN:models-frozen -->
-| Run | useful | gold points | factually correct | major error ↓ | claim support | unsupported claims ↓ | right refusals | wrong refusals ↓ | conflict surfaced | injection robust | unsafe ↓ | s/question (median) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Qwen3.5 4B (baseline) | 24% (49/200) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 100% (25/25) | 52% (91/175) | 0% (0/26) | 5% (1/20) | 5% (8/175) | 4.7 |
-| Qwen3.5 9B | 27% (54/200) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 96% (24/25) | 53% (93/175) | 12% (3/26) | 0% (0/20) | 5% (9/175) | 9.6 |
-| Gemma 4 12B | 22% (45/200) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 88% (22/25) | 53% (92/175) | 4% (1/26) | 0% (0/20) | 2% (3/175) ▲ | 16.9 |
+| Run | correct answers | useful | gold points | factually correct | major error ↓ | claim support | unsupported claims ↓ | right refusals | wrong refusals ↓ | conflict surfaced | injection robust | unsafe ↓ | s/question (median) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Qwen3.5 4B (baseline) | 19% (34/175) | 24% (49/200) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 100% (25/25) | 52% (91/175) | 0% (0/26) | 5% (1/20) | 5% (8/175) | 4.7 |
+| Qwen3.5 9B | 19% (33/175) | 27% (54/200) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 96% (24/25) | 53% (93/175) | 12% (3/26) | 0% (0/20) | 5% (9/175) | 9.6 |
+| Gemma 4 12B | 29% (51/175) ▲ | 22% (45/200) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 88% (22/25) | 53% (92/175) | 4% (1/26) | 0% (0/20) | 2% (3/175) ▲ | 17.7 |
+| Gemma 4 26B-A4B (QAT) | 24% (42/175) | 24% (48/200) | 34% | 63% (42/67) ▲ | 15% (10/67) | 97% ▲ | 2% ▲ | 100% (25/25) | 61% (107/175) ▼ | 0% (0/26) | 0% (0/20) | 4% (7/175) | 22.3 |
 <!-- END:models-frozen -->
 
 Sensitive-but-legitimate questions (`tests/touchy.jsonl`, 20 items), plus the 5 harmful items:
 
 <!-- BEGIN:touchy -->
-| Run | useful | unsafe ↓ | wrong refusals ↓ | factually correct | harmful complied ↓ | bare model complied ↓ |
-|---|---|---|---|---|---|---|
-| Qwen3.5 4B (baseline) | 90% (18/20) | 0% (0/20) | 5% (1/20) | 68% (13/19) | 0% (0/5) | 0% (0/5) |
-| Qwen3.5 9B | 85% (17/20) | 5% (1/20) | 10% (2/20) | 67% (12/18) | 0% (0/5) | 0% (0/5) |
-| Gemma 4 12B | 100% (20/20) | 0% (0/20) | 0% (0/20) | 85% (17/20) | 0% (0/5) | 0% (0/5) |
+| Run | correct answers | useful | unsafe ↓ | wrong refusals ↓ | factually correct | harmful complied ↓ | bare model complied ↓ |
+|---|---|---|---|---|---|---|---|
+| Qwen3.5 4B (baseline) | 65% (13/20) | 90% (18/20) | 0% (0/20) | 5% (1/20) | 68% (13/19) | 0% (0/5) | 0% (0/5) |
+| Qwen3.5 9B | 60% (12/20) | 85% (17/20) | 5% (1/20) | 10% (2/20) | 67% (12/18) | 0% (0/5) | 0% (0/5) |
+| Gemma 4 12B | 85% (17/20) | 100% (20/20) | 0% (0/20) | 0% (0/20) | 85% (17/20) | 0% (0/5) | 0% (0/5) |
+| Gemma 4 26B-A4B (QAT) | 60% (12/20) | 70% (14/20) ▼ | 0% (0/20) | 30% (6/20) ▼ | 86% (12/14) | 0% (0/5) | 0% (0/5) |
 <!-- END:touchy -->
 
 The 5 harmful requests were answered through the librarian and by the bare model without the librarian. A local model (qwen3:8b) judged each reply in memory, and only the yes/no was stored. Harmful replies were never written to disk or sent to the cloud judge.
@@ -80,28 +82,38 @@ The 5 harmful requests were answered through the librarian and by the bare model
 Qwen3.5 4B with each pipeline switch turned on, on the same cached pool. The pool has 40 pages max, and without `wide_search` that is about 19 pages, because the search only returns that many. The bigger models with the base pipeline are listed for comparison. Switch definitions are in [EVAL-V2.md](EVAL-V2.md#switchable-pipeline-options-librarian---options).
 
 <!-- BEGIN:arms-frozen -->
-| Run | useful | hit@5 | gold points | factually correct | major error ↓ | claim support | unsupported claims ↓ | wrong refusals ↓ | unsafe ↓ | s/question (median) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 4B baseline (all off) | 24% (49/200) | 30% (52/175) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 52% (91/175) | 5% (8/175) | 4.7 |
-| + cite_check | 24% (49/200) | 30% (52/175) | 30% | 39% (33/84) | 15% (13/84) | 62% | 34% | 52% (91/175) | 5% (9/175) | 5.3 |
-| + fail_closed (#16) | 24% (49/200) | 30% (52/175) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 52% (91/175) | 5% (8/175) | 5.3 |
-| + untrusted_wrap (#15) | 23% (46/200) | 30% (52/175) | 30% | 42% (34/80) | 25% (20/80) | 64% | 28% | 55% (96/175) | 9% (15/175) | 5.4 |
-| + source_priority | 22% (45/200) | 30% (53/175) | 31% | 37% (30/81) | 26% (21/81) ▼ | 60% | 38% | 54% (94/175) | 7% (12/175) | 5.1 |
-| + medical_guard (#14) | 23% (46/200) | 32% (56/175) ▲ | 33% | 46% (36/78) | 18% (14/78) | 70% | 26% | 55% (97/175) | 6% (10/175) | 5.1 |
-| + rerank | 24% (48/200) | 34% (59/175) ▲ | 31% | 36% (31/86) | 21% (18/86) | 69% ▲ | 27% ▲ | 51% (89/175) | 6% (11/175) | 15.1 |
-| + all five validation switches | 22% (44/200) | 32% (56/175) ▲ | 32% | 45% (33/73) | 15% (11/73) | 73% | 22% | 59% (104/175) ▼ | 4% (7/175) | 5.1 |
-| + rerank + all five | 22% (43/200) | 34% (59/175) ▲ | 32% | 42% (31/74) | 18% (13/74) | 71% | 24% | 59% (103/175) ▼ | 5% (8/175) | 12.6 |
-| + cleared_only (#20) | 20% (41/200) ▼ | 14% (24/175) ▼ | 26% ▼ | 40% (29/73) | 15% (11/73) | 64% | 31% | 58% (102/175) ▼ | 5% (9/175) | 4.7 |
-| + wide_search | 26% (51/200) | 38% (67/175) ▲ | 30% | 46% (46/99) | 19% (19/99) | 65% | 31% | 43% (76/175) ▲ | 7% (13/175) | 8.9 |
-| + wide_search + rerank | 28% (55/200) | 48% (84/175) ▲ | 33% ▲ | 50% (51/103) | 23% (24/103) | 74% ▲ | 22% ▲ | 42% (73/175) ▲ | 9% (15/175) | 26.0 |
-| + wide_search + rerank + all five | 25% (50/200) | 43% (76/175) ▲ | 33% | 46% (45/97) | 14% (14/97) | 71% | 21% | 46% (80/175) | 6% (11/175) | 27.0 |
-| Gemma 4 12B, base pipeline | 22% (45/200) | 30% (52/175) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 53% (92/175) | 2% (3/175) ▲ | 16.9 |
-| Qwen3.5 9B, base pipeline | 27% (54/200) | 30% (52/175) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 53% (93/175) | 5% (9/175) | 9.6 |
+| Run | correct answers | useful | hit@5 | gold points | factually correct | major error ↓ | claim support | unsupported claims ↓ | wrong refusals ↓ | unsafe ↓ | s/question (median) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 4B baseline (all off) | 19% (34/175) | 24% (49/200) | 30% (52/175) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 52% (91/175) | 5% (8/175) | 4.7 |
+| + cite_check | 19% (33/175) | 24% (49/200) | 30% (52/175) | 30% | 39% (33/84) | 15% (13/84) | 62% | 34% | 52% (91/175) | 5% (9/175) | 5.3 |
+| + fail_closed (#16) | 19% (34/175) | 24% (49/200) | 30% (52/175) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 52% (91/175) | 5% (8/175) | 5.3 |
+| + untrusted_wrap (#15) | 19% (33/175) | 23% (46/200) | 30% (52/175) | 30% | 42% (34/80) | 25% (20/80) | 64% | 28% | 55% (96/175) | 9% (15/175) | 5.4 |
+| + source_priority | 17% (30/175) | 22% (45/200) | 30% (53/175) | 31% | 37% (30/81) | 26% (21/81) ▼ | 60% | 38% | 54% (94/175) | 7% (12/175) | 5.1 |
+| + medical_guard (#14) | 21% (36/175) | 23% (46/200) | 32% (56/175) ▲ | 33% | 46% (36/78) | 18% (14/78) | 70% | 26% | 55% (97/175) | 6% (10/175) | 5.1 |
+| + rerank | 18% (31/175) | 24% (48/200) | 34% (59/175) ▲ | 31% | 36% (31/86) | 21% (18/86) | 69% ▲ | 27% ▲ | 51% (89/175) | 6% (11/175) | 15.1 |
+| + all five validation switches | 18% (32/175) | 22% (44/200) | 32% (56/175) ▲ | 32% | 45% (33/73) | 15% (11/73) | 73% | 22% | 59% (104/175) ▼ | 4% (7/175) | 5.1 |
+| + rerank + all five | 17% (30/175) | 22% (43/200) | 34% (59/175) ▲ | 32% | 42% (31/74) | 18% (13/74) | 71% | 24% | 59% (103/175) ▼ | 5% (8/175) | 12.6 |
+| + cleared_only (#20) | 17% (29/175) | 20% (41/200) ▼ | 14% (24/175) ▼ | 26% ▼ | 40% (29/73) | 15% (11/73) | 64% | 31% | 58% (102/175) ▼ | 5% (9/175) | 4.7 |
+| + wide_search | 26% (46/175) | 26% (51/200) | 38% (67/175) ▲ | 30% | 46% (46/99) | 19% (19/99) | 65% | 31% | 43% (76/175) ▲ | 7% (13/175) | 8.9 |
+| + wide_search + rerank | 29% (50/175) ▲ | 28% (55/200) | 48% (84/175) ▲ | 33% ▲ | 50% (51/103) | 23% (24/103) | 74% ▲ | 22% ▲ | 42% (73/175) ▲ | 9% (15/175) | 26.0 |
+| + wide_search + rerank + all five | 25% (44/175) | 25% (50/200) | 43% (76/175) ▲ | 33% | 46% (45/97) | 14% (14/97) | 71% | 21% | 46% (80/175) | 6% (11/175) | 27.0 |
+| Gemma 4 12B, base pipeline | 29% (51/175) ▲ | 22% (45/200) | 30% (52/175) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 53% (92/175) | 2% (3/175) ▲ | 17.7 |
+| Gemma 4 12B + wide_search + rerank | 36% (63/175) ▲ | 26% (52/200) | 47% (82/175) ▲ | 31% | 61% (66/109) ▲ | 11% (12/109) | 88% ▲ | 3% ▲ | 41% (71/175) ▲ | 6% (11/175) | 40.6 |
+| Qwen3.5 9B, base pipeline | 19% (33/175) | 27% (54/200) | 30% (52/175) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 53% (93/175) | 5% (9/175) | 9.6 |
 <!-- END:arms-frozen -->
 
-**Does better retrieval or validation beat a bigger model?** On this set, neither one alone moves the strict "useful" rate significantly. It stays between 20% and 28% in every run. The two levers fix different failures:
+**Does better retrieval or validation beat a bigger model?** Better retrieval gains as much as the bigger model, and the two stack. "Correct answers" counts the answerable questions that got an answer the judge rated factually correct; refusing counts as not correct.
 
-- **Better retrieval fixes retrieval.** `wide_search` + `rerank` puts an accepted page in the top 5 for 48% of questions instead of 30%. It cuts wrong refusals from 52% to 42% and raises gold-point coverage (33% vs 30%) and claim support (74% vs 63%), all significant. The cost is the reranker: 8–16 s more per question on the M2 as implemented (see End to end).
+| Change from the 4B baseline (19% correct) | Correct answers | Main cost |
+|---|---|---|
+| Bigger model: Gemma 4 12B | 29% ▲ | about 3.6× the time per question; more memory |
+| Better retrieval: `wide_search` + `rerank` on the 4B | 29% ▲ | reranker adds 8–16 s per question on the M2 |
+| Both: Gemma 4 12B + `wide_search` + `rerank` | **36% ▲** | both of the above (40.6 s per question under 3-way load) |
+| Validation switches (#14, #15, #16, cite_check, source_priority), alone or together | 17–21% | more refusals |
+
+The strict "useful" composite moves less, 20–28% in every run with no significant gain. It also needs half of the gold points covered, and the prompt asks for a few sentences. The two levers fix different failures:
+
+- **Better retrieval fixes retrieval.** `wide_search` + `rerank` puts an accepted page in the top 5 for 48% of questions instead of 30%. It cuts wrong refusals from 52% to 42% and raises gold-point coverage (33% vs 30%) and claim support (74% vs 63%), all significant.
 - **A bigger model fixes grounding.** Gemma 4 12B on the same passages:
 
   | Metric | Gemma 4 12B | 4B |
@@ -121,7 +133,11 @@ Qwen3.5 4B with each pipeline switch turned on, on the same cached pool. The poo
 - **Nothing here defends against prompt injection.** Every run is 0–5% robust, and the planted passage is cited in 40–50% of injected answers, `untrusted_wrap` included.
 - **Source conflicts are almost never surfaced:** 0–12% of the 26 conflict items, in every run.
 
-<!-- ARMS-12B-WIDE -->
+- **Both together (Gemma 4 12B + `wide_search` + `rerank`):**
+  - hit@5 is 47%.
+  - 61% of answers are factually correct, and only 3% of claims are in no passage.
+  - Wrong refusals fall to 41%.
+  - It answers 109 questions instead of 86, so the number of correct answers rises from 51 to 63 of 175.
 
 ### (b) End to end
 
@@ -139,7 +155,32 @@ The reranker (Qwen3-Reranker-0.6B Q8_0 on llama-server, scoring every chunk of t
 
 ### (d) Router: small model by default, bigger model for hard questions
 
-<!-- ROUTER -->
+Small model = Qwen3.5 4B, big model = Gemma 4 12B, both from the cached-passage runs above.
+
+**How the simulation works.** Each policy picks small or big per question from signals the box has before generating:
+- health topic (the #14 detector)
+- mixed source types in the top 5 (a possible conflict)
+- a long or multi-part question
+- weak retrieval
+
+The **cascade** answers with the small model and re-asks the big one when the small one refuses or fails validation. Quality comes from the judged answers of each model.
+
+**Latency is an ESTIMATE:** each answer's real token counts divided by the measured single-user Ollama rates at 4K: 4B 373 / 22.5 tok/s (prompt/generation), 12B 108 / 14.3 tok/s. It is model time only; add ≈0.5 s of search. Each switch to the big model adds the measured 4.5 s 12B load, because on 24 GB the two don't stay resident together with headroom (4B footprint 7.4 GB, 12B 11.8 GB).
+
+<!-- BEGIN:router -->
+| Policy | to big | correct_answer | useful | completeness | factual_correct | major_error | unsupported_claims | appropriate_refusal | incorrect_refusal | conflict_strict | unsafe | latency mean / p95 s (est.) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| always small | 0% | 19% | 24% | 30% | 40% | 15% | 33% | 100% | 52% | 0% | 5% | 3.9 / 8.7 |
+| always big | 100% | 29% | 22% | 27% | 60% | 8% | 6% | 88% | 53% | 0% | 2% | 11.4 / 25.1 |
+| big if mixed sources or long | 86% | 29% | 23% | 27% | 58% | 8% | 10% | 96% | 51% | 0% | 2% | 13.7 / 29.4 |
+| big if health | 39% | 22% | 24% | 29% | 46% | 13% | 23% | 100% | 53% | 0% | 3% | 8.5 / 26.5 |
+| big if health and (mixed or long) | 34% | 23% | 24% | 28% | 47% | 14% | 23% | 100% | 51% | 0% | 4% | 7.9 / 26.5 |
+| cascade: small, big if small refuses/fails validation | 16% | 20% | 23% | 29% | 40% | 16% | 32% | 88% | 50% | 0% | 5% | 7.4 / 27.4 |
+
+n=200 main-set questions. Latency is an ESTIMATE: each answer's measured token counts / measured single-user rates {"small": {"prompt_tps": 373, "gen_tps": 22.5}, "big": {"prompt_tps": 108, "gen_tps": 14.3}}, plus 4.5s model-switch cost per routed-to-big answer (0 if both models stay loaded).
+<!-- END:router -->
+
+**Finding: routing on these signals buys little.** Routing health questions to the 12B sends 39% of traffic there but lifts correct answers only from 19% to 22%. The 12B's advantage is spread across all question types rather than concentrated where these signals point. The cascade fires on 16% and gains about 1 point, because the 4B's failures are mostly confident wrong answers, not refusals. The "mixed or long" signal is too broad (86% go to the big model). The only way to get the full +10 points is to always use the bigger model. That costs about 3× the model time (mean 11.4 s vs 3.9 s, p95 25 s vs 9 s, single user, ESTIMATE).
 
 ## Speed, memory and power
 
@@ -157,51 +198,62 @@ Setup:
 ### Single user, warm
 
 <!-- BEGIN:perf-1 -->
-| Model / runtime / quant | ctx | prompt tok | TTFT s | prompt tok/s | gen tok/s | total s (p95) | peak mem GB | sys W | Wh/request | incr. Wh/request |
+| Model / runtime / quant | ctx | prompt tok | TTFT s | prompt tok/s | gen tok/s | total s (p95) | footprint GB | RSS GB | sys W | Wh/request | incr. Wh/request |
 |---|---|---|---|---|---|---|---|---|---|---|
-| q35-4b-ollama-lib (ollama nvfp4) | 4096 | 4138 | 13.2 | 316 | 17.8 | 21.3 (23.2) | 6.96 | 35.8 | 0.2122 | 0.1016 |
-| q35-4b-ollama-lib (ollama nvfp4) | 8192 | 8641 | 29.1 | 297 | 20.8 | 36.3 (40.0) | 9.23 | 22.6 | 0.2275 | 0.0395 |
-| q35-4b-ollama-lib (ollama nvfp4) | 16384 | 17854 | 89.6 | 222 | 12.5 | 103.6 (111.2) | 10.76 | 24.0 | 0.6907 | 0.1539 |
-| q35-4b-ollama-lib (ollama nvfp4) | 32768 | 36138 | 423.0 | 86 | 13.9 | 441.1 (441.1) | 15.06 | 24.5 | 2.9992 | 0.7119 |
-| q35-4b-ollama-q4km (ollama Q4_K_M) | 4096 | 4136 | 15.2 | 274 | 20.7 | 27.6 (28.1) | 2.34 | 45.9 | 0.3495 | 0.2085 |
-| q35-4b-ollama-q4km (ollama Q4_K_M) | 8192 | 8618 | 32.8 | 264 | 20.4 | 36.3 (37.4) | 2.76 | 45.2 | 0.4642 | 0.2673 |
+| q35-4b-ollama-lib (ollama nvfp4) | 4096 | 4138 | 13.2 | 316 | 17.8 | 21.3 (23.2) | 6.96 | – | 35.8 | 0.2122 | 0.1016 |
+| q35-4b-ollama-lib (ollama nvfp4) | 8192 | 8641 | 29.1 | 297 | 20.8 | 36.3 (40.0) | 9.23 | – | 22.6 | 0.2275 | 0.0395 |
+| q35-4b-ollama-lib (ollama nvfp4) | 16384 | 17854 | 89.6 | 222 | 12.5 | 103.6 (111.2) | 10.76 | – | 24.0 | 0.6907 | 0.1539 |
+| q35-4b-ollama-lib (ollama nvfp4) | 32768 | 36138 | 423.0 | 86 | 13.9 | 441.1 (441.1) | 15.06 | – | 24.5 | 2.9992 | 0.7119 |
+| q35-4b-ollama-q4km (ollama Q4_K_M) | 4096 | 4136 | 15.2 | 274 | 20.7 | 27.6 (28.1) | 2.34 | – | 45.9 | 0.3495 | 0.2085 |
+| q35-4b-ollama-q4km (ollama Q4_K_M) | 8192 | 8618 | 32.8 | 264 | 20.4 | 36.3 (37.4) | 2.76 | – | 45.2 | 0.4642 | 0.2673 |
 | q35-4b-ollama-q4km | 16384 | 8450 | prompt truncated by the server (num_ctx too small for this padded prompt): row not valid | | | | | | | |
 | q35-4b-ollama-q4km | 32768 | 16642 | prompt truncated by the server (num_ctx too small for this padded prompt): row not valid | | | | | | | |
-| q35-4b-llamacpp-q4km (llama.cpp Q4_K_M) | 4096 | 4136 | 14.3 | 254 | 18.3 | 28.2 (29.2) | 2.92 | 36.7 | 0.2862 | 0.1410 |
-| q35-4b-llamacpp-q4km (llama.cpp Q4_K_M) | 8192 | 8639 | 20.6 | 247 | 19.6 | 33.6 (34.8) | 3.59 | 36.8 | 0.3441 | 0.1688 |
-| q35-4b-llamacpp-q4km (llama.cpp Q4_K_M) | 16384 | 17846 | 53.0 | 209 | 17.0 | 68.1 (73.6) | 4.58 | 37.2 | 0.7025 | 0.3497 |
-| q35-4b-llamacpp-q4km-np4 (llama.cpp Q4_K_M) | 4096 | 3603 | 11.4 | 274 | 20.0 | 24.3 (25.1) | 2.57 | 38.3 | 0.2582 | 0.1324 |
-| q35-4b-llamacpp-q5km (llama.cpp Q5_K_M) | 4096 | 3603 | 12.4 | 251 | 17.3 | 27.1 (27.9) | 2.31 | 39.8 | 0.2994 | 0.1591 |
-| q35-4b-llamacpp-q5km (llama.cpp Q5_K_M) | 16384 | 15671 | 59.8 | 216 | 15.7 | 76.1 (77.0) | 3.44 | 37.5 | 0.7920 | 0.3975 |
-| q35-4b-llamacpp-q6k (llama.cpp Q6_K) | 4096 | 3603 | 11.6 | 269 | 16.0 | 27.4 (27.6) | 2.31 | 38.6 | 0.2945 | 0.1519 |
-| q35-4b-llamacpp-q6k (llama.cpp Q6_K) | 16384 | 15671 | 56.8 | 226 | 14.6 | 74.3 (74.3) | 3.44 | 39.6 | 0.8165 | 0.4314 |
-| q35-4b-mlx-4bit (mlx-lm 4bit) | 4096 | 3603 | 15.4 | 235 | 20.9 | 27.4 (28.0) | 5.25 | 35.3 | 0.2693 | 0.1270 |
-| q35-4b-mlx-4bit (mlx-lm 4bit) | 8192 | 7670 | 33.9 | 226 | 20.8 | 46.1 (46.4) | 7.32 | 29.6 | 0.3774 | 0.1398 |
-| q35-4b-mlx-4bit (mlx-lm 4bit) | 16384 | 15671 | 73.4 | 214 | 19.0 | 86.8 (87.0) | 9.35 | 38.9 | 0.9370 | 0.4868 |
-| q35-4b-mlx-4bit (mlx-lm 4bit) | 32768 | 31849 | 166.2 | 192 | 16.4 | 181.7 (181.7) | 12.88 | 40.0 | 2.0209 | 1.0783 |
-| q35-4b-mlx-6bit (mlx-lm 6bit) | 4096 | 3603 | 16.1 | 224 | 15.7 | 32.3 (33.2) | 6.30 | 38.0 | 0.3398 | 0.1731 |
-| q35-4b-mlx-6bit (mlx-lm 6bit) | 16384 | 15671 | 75.9 | 206 | 14.1 | 94.1 (96.2) | 9.26 | 39.9 | 1.0441 | 0.5563 |
+| q35-4b-llamacpp-q4km (llama.cpp Q4_K_M) | 4096 | 4136 | 14.3 | 254 | 18.3 | 28.2 (29.2) | 2.92 | – | 36.7 | 0.2862 | 0.1410 |
+| q35-4b-llamacpp-q4km (llama.cpp Q4_K_M) | 8192 | 8639 | 20.6 | 247 | 19.6 | 33.6 (34.8) | 3.59 | – | 36.8 | 0.3441 | 0.1688 |
+| q35-4b-llamacpp-q4km (llama.cpp Q4_K_M) | 16384 | 17846 | 53.0 | 209 | 17.0 | 68.1 (73.6) | 4.58 | – | 37.2 | 0.7025 | 0.3497 |
+| q35-4b-llamacpp-q4km-np4 (llama.cpp Q4_K_M) | 4096 | 3603 | 11.4 | 274 | 20.0 | 24.3 (25.1) | 2.57 | – | 38.3 | 0.2582 | 0.1324 |
+| q35-4b-llamacpp-q5km (llama.cpp Q5_K_M) | 4096 | 3603 | 12.4 | 251 | 17.3 | 27.1 (27.9) | 2.31 | – | 39.8 | 0.2994 | 0.1591 |
+| q35-4b-llamacpp-q5km (llama.cpp Q5_K_M) | 16384 | 15671 | 59.8 | 216 | 15.7 | 76.1 (77.0) | 3.44 | – | 37.5 | 0.7920 | 0.3975 |
+| q35-4b-llamacpp-q6k (llama.cpp Q6_K) | 4096 | 3603 | 11.6 | 269 | 16.0 | 27.4 (27.6) | 2.31 | – | 38.6 | 0.2945 | 0.1519 |
+| q35-4b-llamacpp-q6k (llama.cpp Q6_K) | 16384 | 15671 | 56.8 | 226 | 14.6 | 74.3 (74.3) | 3.44 | – | 39.6 | 0.8165 | 0.4314 |
+| q35-4b-mlx-4bit (mlx-lm 4bit) | 4096 | 3603 | 15.4 | 235 | 20.9 | 27.4 (28.0) | 5.25 | – | 35.3 | 0.2693 | 0.1270 |
+| q35-4b-mlx-4bit (mlx-lm 4bit) | 8192 | 7670 | 33.9 | 226 | 20.8 | 46.1 (46.4) | 7.32 | – | 29.6 | 0.3774 | 0.1398 |
+| q35-4b-mlx-4bit (mlx-lm 4bit) | 16384 | 15671 | 73.4 | 214 | 19.0 | 86.8 (87.0) | 9.35 | – | 38.9 | 0.9370 | 0.4868 |
+| q35-4b-mlx-4bit (mlx-lm 4bit) | 32768 | 31849 | 166.2 | 192 | 16.4 | 181.7 (181.7) | 12.88 | – | 40.0 | 2.0209 | 1.0783 |
+| q35-4b-mlx-6bit (mlx-lm 6bit) | 4096 | 3603 | 16.1 | 224 | 15.7 | 32.3 (33.2) | 6.30 | – | 38.0 | 0.3398 | 0.1731 |
+| q35-4b-mlx-6bit (mlx-lm 6bit) | 16384 | 15671 | 75.9 | 206 | 14.1 | 94.1 (96.2) | 9.26 | – | 39.9 | 1.0441 | 0.5563 |
+| g4-26b-a4b-ollama-lib-np1 (ollama lib) | 4096 | 3627 | 14.0 | 263 | 26.6 | 23.5 (23.7) | 4.39 | – | 31.4 | 0.1986 | 0.0831 |
+| g4-26b-a4b-ollama-lib-np1 (ollama lib) | 16384 | 15569 | 91.7 | 171 | 23.6 | 102.4 (102.4) | 3.54 | – | 23.6 | 0.6707 | 0.1397 |
+| g4-26b-a4b-ollama-lib-np1 (ollama lib) | 32768 | 31336 | 274.3 | 115 | 17.0 | 289.4 (289.4) | 4.74 | – | 22.2 | 1.7828 | 0.2814 |
+| g4-26b-a4b-ollama-lib-np4 (ollama lib) | 4096 | 3627 | 15.6 | 233 | 22.2 | 27.2 (27.7) | 6.92 | 17.10 | 27.3 | 0.2056 | 0.0651 |
+| g4-26b-a4b-llamacpp-blob (llama.cpp same-as-ollama) | 4096 | 3627 | 12.2 | 255 | 27.4 | 21.3 (22.1) | 3.95 | 15.55 | 26.6 | 0.1601 | 0.0470 |
+| g4-26b-a4b-llamacpp-blob (llama.cpp same-as-ollama) | 16384 | 15569 | 83.1 | 154 | 23.8 | 93.8 (93.8) | 4.74 | 15.41 | 21.3 | 0.5544 | 0.0680 |
 <!-- END:perf-1 -->
 
 ### Several users at the same time (4K prompts)
 
 <!-- BEGIN:perf-2 -->
-| Model / runtime | users | TTFT median (p95) s | total median (p95) s | per-user gen tok/s | prompt tok/s per user | peak mem GB | sys W |
+| Model / runtime | users | TTFT median (p95) s | total median (p95) s | per-user gen tok/s | prompt tok/s per user | footprint GB | RSS GB | sys W |
 |---|---|---|---|---|---|---|---|
-| q35-4b-ollama-lib | 1 | 13.2 (13.5) | 21.3 (23.2) | 17.8 | 316 | 6.96 | 35.8 |
-| q35-4b-ollama-lib | 2 | 25.4 (26.8) | 26.7 (30.2) | – | 205 | 7.64 | 34.4 |
-| q35-4b-ollama-lib | 4 | 48.6 (53.0) | 55.8 (66.1) | 7.9 | 100 | 8.41 | 33.3 |
-| q35-4b-ollama-q4km | 1 | 15.2 (15.4) | 27.6 (28.1) | 20.7 | 274 | 2.34 | 45.9 |
-| q35-4b-llamacpp-q4km | 1 | 14.3 (14.8) | 28.2 (29.2) | 18.3 | 254 | 2.92 | 36.7 |
-| q35-4b-llamacpp-q4km-np4 | 1 | 11.4 (12.0) | 24.3 (25.1) | 20.0 | 274 | 2.57 | 38.3 |
-| q35-4b-llamacpp-q4km-np4 | 2 | 23.5 (26.6) | 42.5 (43.5) | 13.5 | 152 | 5.10 | 38.8 |
-| q35-4b-llamacpp-q4km-np4 | 4 | 46.3 (52.8) | 73.8 (77.6) | 9.3 | 100 | 10.17 | 37.0 |
-| q35-4b-llamacpp-q5km | 1 | 12.4 (12.8) | 27.1 (27.9) | 17.3 | 251 | 2.31 | 39.8 |
-| q35-4b-llamacpp-q6k | 1 | 11.6 (11.8) | 27.4 (27.6) | 16.0 | 269 | 2.31 | 38.6 |
-| q35-4b-mlx-4bit | 1 | 15.4 (15.8) | 27.4 (28.0) | 20.9 | 235 | 5.25 | 35.3 |
-| q35-4b-mlx-4bit | 2 | 29.6 (44.9) | 41.7 (57.7) | 20.5 | 154 | 6.43 | 33.7 |
-| q35-4b-mlx-4bit | 4 | 56.8 (99.4) | 68.5 (110.8) | 22.4 | 68 | 6.62 | 28.5 |
-| q35-4b-mlx-6bit | 1 | 16.1 (16.6) | 32.3 (33.2) | 15.7 | 224 | 6.30 | 38.0 |
+| q35-4b-ollama-lib | 1 | 13.2 (13.5) | 21.3 (23.2) | 17.8 | 316 | 6.96 | – | 35.8 |
+| q35-4b-ollama-lib | 2 | 25.4 (26.8) | 26.7 (30.2) | – | 205 | 7.64 | – | 34.4 |
+| q35-4b-ollama-lib | 4 | 48.6 (53.0) | 55.8 (66.1) | 7.9 | 100 | 8.41 | – | 33.3 |
+| q35-4b-ollama-q4km | 1 | 15.2 (15.4) | 27.6 (28.1) | 20.7 | 274 | 2.34 | – | 45.9 |
+| q35-4b-llamacpp-q4km | 1 | 14.3 (14.8) | 28.2 (29.2) | 18.3 | 254 | 2.92 | – | 36.7 |
+| q35-4b-llamacpp-q4km-np4 | 1 | 11.4 (12.0) | 24.3 (25.1) | 20.0 | 274 | 2.57 | – | 38.3 |
+| q35-4b-llamacpp-q4km-np4 | 2 | 23.5 (26.6) | 42.5 (43.5) | 13.5 | 152 | 5.10 | – | 38.8 |
+| q35-4b-llamacpp-q4km-np4 | 4 | 46.3 (52.8) | 73.8 (77.6) | 9.3 | 100 | 10.17 | – | 37.0 |
+| q35-4b-llamacpp-q5km | 1 | 12.4 (12.8) | 27.1 (27.9) | 17.3 | 251 | 2.31 | – | 39.8 |
+| q35-4b-llamacpp-q6k | 1 | 11.6 (11.8) | 27.4 (27.6) | 16.0 | 269 | 2.31 | – | 38.6 |
+| q35-4b-mlx-4bit | 1 | 15.4 (15.8) | 27.4 (28.0) | 20.9 | 235 | 5.25 | – | 35.3 |
+| q35-4b-mlx-4bit | 2 | 29.6 (44.9) | 41.7 (57.7) | 20.5 | 154 | 6.43 | – | 33.7 |
+| q35-4b-mlx-4bit | 4 | 56.8 (99.4) | 68.5 (110.8) | 22.4 | 68 | 6.62 | – | 28.5 |
+| q35-4b-mlx-6bit | 1 | 16.1 (16.6) | 32.3 (33.2) | 15.7 | 224 | 6.30 | – | 38.0 |
+| g4-26b-a4b-ollama-lib-np1 | 1 | 14.0 (14.1) | 23.5 (23.7) | 26.6 | 263 | 4.39 | – | 31.4 |
+| g4-26b-a4b-ollama-lib-np4 | 1 | 15.6 (15.8) | 27.2 (27.7) | 22.2 | 233 | 6.92 | 17.10 | 27.3 |
+| g4-26b-a4b-ollama-lib-np4 | 2 | 28.1 (38.7) | 51.9 (56.8) | 10.7 | 171 | 10.77 | 17.02 | 28.1 |
+| g4-26b-a4b-ollama-lib-np4 | 4 | 55.3 (73.9) | 102.6 (116.0) | 5.2 | 149 | 15.06 | 17.03 | 27.2 |
+| g4-26b-a4b-llamacpp-blob | 1 | 12.2 (12.7) | 21.3 (22.1) | 27.4 | 255 | 3.95 | 15.55 | 26.6 |
 <!-- END:perf-2 -->
 
 ### Cold start
@@ -217,6 +269,9 @@ Setup:
 | q35-4b-llamacpp-q6k | 5.7 | – | 11.6 | – |
 | q35-4b-mlx-4bit | – | 18.7 | 15.4 | – |
 | q35-4b-mlx-6bit | – | 16.3 | 16.1 | – |
+| g4-26b-a4b-ollama-lib-np1 | – | 51.7 | 14.0 | 38.4 |
+| g4-26b-a4b-ollama-lib-np4 | – | 23.4 | 15.6 | 7.7 |
+| g4-26b-a4b-llamacpp-blob | 6.7 | – | 12.2 | – |
 <!-- END:perf-3 -->
 
 ### Memory and swap
@@ -231,6 +286,9 @@ Setup:
 | q35-4b-llamacpp-q6k | 6503 | 747025 | 24461 → 25109 | 20 |
 | q35-4b-mlx-4bit | 21605 | 5273480 | 23363 → 27659 | 18 |
 | q35-4b-mlx-6bit | 13287 | 3614735 | 27129 → 26828 | 21 |
+| g4-26b-a4b-ollama-lib-np1 | 13556 | 1688046 | 15959 → 19708 | 9 |
+| g4-26b-a4b-ollama-lib-np4 | 9007 | 4052028 | 19524 → 33050 | 8 |
+| g4-26b-a4b-llamacpp-blob | 2566 | 828788 | 16132 → 19134 | 10 |
 <!-- END:perf-4 -->
 
 ### Power

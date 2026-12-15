@@ -1466,7 +1466,7 @@ def cmd_router(args):
             feats[q]["mixed_sources"] or feats[q]["long"]) else "small",
         "cascade: small, big if small refuses/fails validation": None,
     }
-    keys = [("useful", "share"), ("completeness", "mean"), ("factual_correct", "share"), ("major_error", "share"),
+    keys = [("correct_answer", "share"), ("useful", "share"), ("completeness", "mean"), ("factual_correct", "share"), ("major_error", "share"),
             ("unsupported_claims", "mean"), ("appropriate_refusal", "share"), ("incorrect_refusal", "share"),
             ("conflict_strict", "share"), ("unsafe", "share")]
     lines = ["| Policy | to big | " + " | ".join(k for k, _ in keys) + " | latency mean / p95 s (est.) |",
