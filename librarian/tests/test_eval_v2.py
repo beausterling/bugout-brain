@@ -132,6 +132,13 @@ class TestSwitches(unittest.TestCase):
         self.assertIn("Pinch", kept)
         self.assertEqual(len(dropped), 1)
 
+    def test_medical_guard_checks_sentence_with_trailing_citation(self):
+        # a citation after the period must not escape the support check
+        reply = "Stuff tissue up the nostril and tilt the head back. [1]"
+        kept, dropped = librarian.drop_unsupported_medical(reply, [MED])
+        self.assertEqual(len(dropped), 1)
+        self.assertNotIn("Stuff tissue", kept)
+
     def test_source_priority_puts_reference_first(self):
         lib = StubLib("source_priority", [])
         picked = lib.select("my nose is bleeding badly", [FORUM, WIKI, MED])

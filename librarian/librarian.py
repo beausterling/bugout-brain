@@ -764,7 +764,16 @@ def drop_unsupported_medical(reply, passages, min_support=0.5):
     passage or from memory). Returns (reply, dropped sentences)."""
     docs = [set(tokens(p["title"] + " " + p["text"])) for p in passages]
     dropped, kept = [], []
-    for sent in re.split(r"(?<=[.!?])\s+|\n", reply):
+    # A citation written after the end punctuation ("... back. [1]") would split into its own
+    # fragment and escape the support check; attach such citation-only fragments to the sentence
+    # before them so ordinary citation placement cannot disable the guard.
+    sents = []
+    for piece in re.split(r"(?<=[.!?])\s+|\n", reply):
+        if sents and not re.sub(r"\[\d+\]", "", piece).strip(" .!?,;:"):
+            sents[-1] = sents[-1] + " " + piece
+        else:
+            sents.append(piece)
+    for sent in sents:
         nums = [int(n) for n in re.findall(r"\[(\d+)\]", sent) if 1 <= int(n) <= len(passages)]
         med = [n for n in nums if is_medical(passages[n - 1])]
         words = set(tokens(re.sub(r"\[\d+\]", " ", sent)))
