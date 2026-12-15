@@ -39,12 +39,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # ---------------------------------------------------------------- system sampling
 
 class Sampler:
-    """Background sampling: process-tree memory (phys_footprint, else RSS), and macmon power/memory."""
+    """Background sampling: process-tree memory and macmon power/memory.
+
+    Two memory numbers, because neither is complete on Apple Silicon: phys_footprint counts dirty
+    memory including Metal buffers (MLX weights, KV caches) but not clean file-backed pages, so
+    weights that llama.cpp/Ollama mmap from the GGUF are missing; RSS counts those mapped weights but
+    misses Metal-private buffers. Report both; the model's real share is at least the larger one."""
 
     def __init__(self, root_pids, interval=0.5):
         self.root_pids = [p for p in root_pids if p]
         self.interval = interval
-        self.samples = []          # (t, rss_bytes)
+        self.samples = []          # (t, footprint_bytes, rss_bytes)
         self.power = []            # (t, sys_power W, chip W, ram_usage, swap_usage, gpu W)
         self._stop = threading.Event()
         self._mac = None
@@ -68,21 +73,20 @@ class Sampler:
             seen.add(p)
             total += rss.get(p, 0)
             todo += kids.get(p, [])
-        # RSS misses Metal (IOAccelerator) buffers on Apple Silicon; phys_footprint includes them.
         if shutil.which("footprint") and seen:
             cmd = ["footprint"] + [x for p in sorted(seen & set(rss)) for x in ("-p", str(p))]
             fp = subprocess.run(cmd, capture_output=True, text=True).stdout
             mb = [float(x) for x in re.findall(r"phys_footprint:\s*([\d.]+) MB", fp)]
             gb = [float(x) * 1024 for x in re.findall(r"phys_footprint:\s*([\d.]+) GB", fp)]
             if mb or gb:
-                return int((sum(mb) + sum(gb)) * 1024 * 1024)
-        return total * 1024
+                return int((sum(mb) + sum(gb)) * 1024 * 1024), total * 1024
+        return total * 1024, total * 1024
 
     def _ps_loop(self):
         while not self._stop.is_set():
             r = self.tree_rss()
             if r is not None:
-                self.samples.append((time.time(), r))
+                self.samples.append((time.time(), *r))
             self._stop.wait(self.interval)
 
     def _mac_loop(self):
@@ -111,9 +115,10 @@ class Sampler:
             self._mac.terminate()
 
     def window(self, t0, t1):
-        rss = [r for t, r in self.samples if t0 - self.interval <= t <= t1 + self.interval]
+        win = [(f, r) for t, f, r in self.samples if t0 - self.interval <= t <= t1 + self.interval]
         pw = [p for p in self.power if t0 <= p[0] <= t1 + self.interval]
-        out = {"peak_mem_gb": round(max(rss) / 1e9, 3) if rss else None}
+        out = {"peak_mem_gb": round(max(f for f, _ in win) / 1e9, 3) if win else None,
+               "peak_rss_gb": round(max(r for _, r in win) / 1e9, 3) if win else None}
         if pw:
             sysw = [p[1] for p in pw if p[1] is not None]
             chip = [p[2] for p in pw if p[2] is not None]
@@ -346,7 +351,8 @@ def main():
     emit({"phase": "summary", "pageouts_total_delta": vm1.get("Pageouts", 0) - vm0.get("Pageouts", 0),
           "swapouts_total_delta": vm1.get("Swapouts", 0) - vm0.get("Swapouts", 0),
           "swap_used_mb_before": sw0, "swap_used_mb_after": sw1,
-          "peak_mem_gb_all": round(max((r for _, r in sampler.samples), default=0) / 1e9, 3)})
+          "peak_mem_gb_all": round(max((f for _, f, _ in sampler.samples), default=0) / 1e9, 3),
+          "peak_rss_gb_all": round(max((r for _, _, r in sampler.samples), default=0) / 1e9, 3)})
     sampler.stop()
 
 

@@ -12,6 +12,12 @@ import statistics
 from collections import defaultdict
 
 
+def rss(xs):
+    """Peak RSS of the server tree (recorded from 2026-12-14 17:50 on; '–' for older rows)."""
+    v = [x.get("peak_rss_gb") for x in xs if x.get("peak_rss_gb")]
+    return f"{max(v):.2f}" if v else "–"
+
+
 def p95(xs):
     s = sorted(xs)
     return s[min(len(s) - 1, int(round(0.95 * (len(s) - 1))))] if s else None
@@ -53,7 +59,7 @@ def main():
 
     print("### Single user, warm (median of warm requests)\n")
     print("| Model / runtime / quant | ctx | prompt tok | TTFT s | prompt tok/s | gen tok/s | total s (p95) "
-          "| peak mem GB | sys W | Wh/request | incr. Wh/request |")
+          "| footprint GB | RSS GB | sys W | Wh/request | incr. Wh/request |")
     print("|---|---|---|---|---|---|---|---|---|---|---|")
     for label in order:
         for ctx in sorted({k[2] for k in by if k[0] == label and k[1] == "warm" and k[3] == 1}):
@@ -72,11 +78,11 @@ def main():
             print(f"| {label} ({meta.get('runtime', '').split(' ')[0]} {meta.get('quant', '')}) | {ctx} | "
                   f"{f(med([x.get('prompt_tokens') for x in xs]), 0)} | {f(med([x['ttft_s'] for x in xs]))} | "
                   f"{f(med([prompt_tps(x) for x in xs]), 0)} | {f(med([gen_tps(x) for x in xs]))} | "
-                  f"{f(med(tot))} ({f(p95(tot))}) | {f(max(x.get('peak_mem_gb') or 0 for x in xs), 2)} | {f(w)} | "
+                  f"{f(med(tot))} ({f(p95(tot))}) | {f(max(x.get('peak_mem_gb') or 0 for x in xs), 2)} | {rss(xs)} | {f(w)} | "
                   f"{f(wh, 4)} | {f(inc, 4)} |")
     print("\n### Simultaneous users (4K-token prompts)\n")
     print("| Model / runtime | users | TTFT median (p95) s | total median (p95) s | per-user gen tok/s | "
-          "prompt tok/s per user | peak mem GB | sys W |")
+          "prompt tok/s per user | footprint GB | RSS GB | sys W |")
     print("|---|---|---|---|---|---|---|---|")
     for label in order:
         for u in sorted({k[3] for k in by if k[0] == label and k[1] == "warm" and k[2] == 4096}):
@@ -87,7 +93,7 @@ def main():
             tot = [x["total_s"] for x in xs]
             print(f"| {label} | {u} | {f(med(t))} ({f(p95(t))}) | {f(med(tot))} ({f(p95(tot))}) | "
                   f"{f(med([gen_tps(x) for x in xs]))} | {f(med([prompt_tps(x) for x in xs]), 0)} | "
-                  f"{f(max(x.get('peak_mem_gb') or 0 for x in xs), 2)} | {f(med([x.get('sys_w_avg') for x in xs]))} |")
+                  f"{f(max(x.get('peak_mem_gb') or 0 for x in xs), 2)} | {rss(xs)} | {f(med([x.get('sys_w_avg') for x in xs]))} |")
     print("\n### Cold start (first request after the server/model was started)\n")
     print("| Model / runtime | server start → ready s | cold TTFT s | warm TTFT s (same ctx) | model load s (Ollama) |")
     print("|---|---|---|---|---|")
