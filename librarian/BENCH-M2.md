@@ -29,7 +29,7 @@ Scoring method and rubric: [EVAL-V2.md](EVAL-V2.md). Raw results (JSONL per requ
    - **Qwen3.5 4B on all three runtimes:** at 4K tokens, Ollama, llama.cpp and MLX are within about 20% of each other. A real librarian answer (1.6K-token prompt, about 60-token reply) takes about 7 s of model time on the 4B: 1618/373 + 58/22.5 (ESTIMATE from the measured rates).
    - **Gemma 4 12B on Ollama:** 108 prompt and 14 generated tok/s, about 19 s per answer: 1635/108 + 60/14.3 (ESTIMATE).
    - **Gemma 4 26B-A4B (MoE):** faster than the 12B (263 / 27 tok/s, about 9 s per answer, ESTIMATE), but it needs about 15 GB, so a 24 GB machine running anything else swaps.
-9. **Power:** keeping a model loaded and idle cost no measurable extra power (19.1 W vs 18.7 W, within the ±3 W noise of this shared machine). Answering one 4K-token question cost about 0.1–0.2 Wh above idle.
+9. **Power:** keeping a model loaded and idle cost no measurable extra power (19.1 W vs 18.7 W, within the ±3 W noise of this shared machine). One 4K-token request cost 0.02–0.35 Wh above the background. The background drifted during the day, so the rise in power while answering is only known to be 5–17 W. A real librarian answer is therefore about 0.01–0.09 Wh (ESTIMATE), small next to any always-on idle draw.
 
 ## The test machine is not a clean appliance
 
@@ -323,7 +323,7 @@ Setup:
 | idle, qwen3.5:4b resident in Ollama | 19.08 | 14.49–22.6 | 21.19 | 24.82 |
 <!-- END:perf-5 -->
 
-<!-- POWER-TEXT -->
+"Wh/request" is mean system power × request duration. "Incremental" subtracts the 18.67 W measured with nothing loaded, in the morning. The background was not constant: total system power during inference was 35–46 W in the morning and 22–28 W in the evening for similar work. So the incremental column is only good to a few watts, and morning and evening rows should not be compared on power. Idle readings repeated in the evening and at night are listed above when available.
 
 ## What was not measured
 
