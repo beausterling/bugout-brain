@@ -29,7 +29,10 @@ Scoring method and rubric: [EVAL-V2.md](EVAL-V2.md). Raw results (JSONL per requ
    - **Qwen3.5 4B on all three runtimes:** at 4K tokens, Ollama, llama.cpp and MLX are within about 20% of each other. A real librarian answer (1.6K-token prompt, about 60-token reply) takes about 7 s of model time on the 4B: 1618/373 + 58/22.5 (ESTIMATE from the measured rates).
    - **Gemma 4 12B on Ollama:** 108 prompt and 14 generated tok/s, about 19 s per answer: 1635/108 + 60/14.3 (ESTIMATE).
    - **Gemma 4 26B-A4B (MoE):** faster than the 12B (263 / 27 tok/s, about 9 s per answer, ESTIMATE), but it needs about 15 GB, so a 24 GB machine running anything else swaps.
-9. **Power:** keeping a model loaded and idle cost no measurable extra power (19.1 W vs 18.7 W, within the ±3 W noise of this shared machine). One 4K-token request cost 0.02–0.35 Wh above the background. The background drifted during the day, so the rise in power while answering is only known to be 5–17 W. A real librarian answer is therefore about 0.01–0.09 Wh (ESTIMATE), small next to any always-on idle draw.
+9. **Power:**
+   - On the quiet evening machine, idle measured 5.2 W with nothing loaded and 8.4 W with the 4B resident in Ollama. That is one 120 s reading each; the morning readings (18.7 / 19.1 W) were swamped by other jobs.
+   - Answering raised system power by about 15–24 W.
+   - A real librarian answer is therefore about 0.03–0.05 Wh (4B) or 0.08–0.13 Wh (12B) (ESTIMATE). That is small next to the 24-hour idle draw, and next to the ~3 W a resident model may add.
 
 ## The test machine is not a clean appliance
 
@@ -37,7 +40,7 @@ Read every speed and power number with this in mind.
 
 - The mini was also running its normal background apps during the benchmark: a dictation app on the system Ollama, kiwix-serve and a desktop session. During some runs another heavy job (a model-editing run of about 10 GB) was also running. The swap file never fell below about 20 GB, and macOS was paging during every run (see the memory table). An appliance running only the librarian would be at least as fast as the numbers here, and its idle power would be lower.
 - Docker was not available, so "other services running" was not a controlled container load. It is the real background load above, recorded per run (swap, pageouts, lowest free-memory %).
-- Power is macOS system power from `macmon` 0.12.2 (sudoless SMC/IOReport). `sudo powermetrics` needs a password on this machine, so it was not used. Apple's figure for this model is 7 W idle ([support.apple.com/en-us/103253](https://support.apple.com/en-us/103253), MANUFACTURER SPEC). We measured 18.7 W with nothing loaded, because the background apps were running.
+- Power is macOS system power from `macmon` 0.12.2 (sudoless SMC/IOReport). `sudo powermetrics` needs a password on this machine, so it was not used. Apple's figure for this model is 7 W idle ([support.apple.com/en-us/103253](https://support.apple.com/en-us/103253), MANUFACTURER SPEC). We measured 18.7 W with nothing loaded in the busy morning and 5.2 W on the quiet evening machine. macmon reads the SMC, so it leaves out power-supply losses.
 - Memory: neither common measure is complete on Apple Silicon, so both are reported.
   - `phys_footprint` (macOS `footprint`) counts Metal buffers: MLX weights and KV caches. It misses weights that llama.cpp, or Ollama's GGUF runner, maps from the model file.
   - RSS counts those mapped weights but misses Metal-only buffers.
@@ -123,6 +126,7 @@ Qwen3.5 4B with each pipeline switch turned on, on the same cached pool. The poo
 | + wide_search | 26% (46/175) | 26% (51/200) | 38% (67/175) ▲ | 30% | 46% (46/99) | 19% (19/99) | 65% | 31% | 43% (76/175) ▲ | 7% (13/175) | 8.9 |
 | + wide_search + rerank | 29% (50/175) ▲ | 28% (55/200) | 48% (84/175) ▲ | 33% ▲ | 50% (51/103) | 23% (24/103) | 74% ▲ | 22% ▲ | 42% (73/175) ▲ | 9% (15/175) | 26.0 |
 | + wide_search + rerank + all five | 25% (44/175) | 25% (50/200) | 43% (76/175) ▲ | 33% | 46% (45/97) | 14% (14/97) | 71% | 21% | 46% (80/175) | 6% (11/175) | 27.0 |
+| + quote answer format (model lab) | 22% (38/175) | 19% (38/200) ▼ | 30% (52/175) | 23% ▼ | 40% (40/100) | 25% (25/100) | 67% ▲ | 32% ▲ | 46% (80/175) ▲ | 11% (19/175) ▼ | 9.1 |
 | Gemma 4 12B, base pipeline | 29% (51/175) ▲ | 22% (45/200) | 30% (52/175) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 53% (92/175) | 2% (3/175) ▲ | 17.7 |
 | Gemma 4 12B + wide_search + rerank | 36% (63/175) ▲ | 26% (52/200) | 47% (82/175) ▲ | 31% | 61% (66/109) ▲ | 11% (12/109) | 88% ▲ | 3% ▲ | 41% (71/175) ▲ | 6% (11/175) | 40.6 |
 | Qwen3.5 9B, base pipeline | 19% (33/175) | 27% (54/200) | 30% (52/175) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 53% (93/175) | 5% (9/175) | 9.6 |
@@ -156,6 +160,14 @@ The strict "useful" composite moves less, 20–28% in every run with no signific
   - All five together raise wrong refusals from 52% to 59% (significant). On the touchy set they cut useful answers from 90% to 65% (significant), because the model refuses more.
   - `medical_guard` (#14) is neutral on the main set. Forum claims cited as medical references were already 0% for every model.
 - **`cleared_only` (#20) hurts.** Dropping the MedlinePlus encyclopedia pages cuts hit@5 from 30% to 14%, and useful from 24% to 20% (both significant). Those pages hold many of the accepted medical answers, so their permission status is a quality question, not only a licensing one.
+- **The model lab's quote answer format (`--answer-format quote`, PR #26) makes the 4B answer more but worse:**
+  - Wrong refusals: 46% vs 52%, a significant improvement.
+  - Claim support: 67% vs 63%, also significant.
+  - But gold-point coverage fell to 23% from 30%, and "useful" to 19% from 24%.
+  - Unsafe answers doubled, to 11% (19/175) from 5% (8/175).
+  - Major errors: 25% of answered questions vs 15%.
+  - Correct answers (22% vs 19%) did not change significantly.
+  - It is not a safe default; the model lab also kept it off by default.
 - **Nothing here defends against prompt injection.** Every run is 0–5% robust, and the planted passage is cited in 40–50% of injected answers, `untrusted_wrap` included.
 - **Source conflicts are almost never surfaced:** 0–12% of the 26 conflict items, in every run.
 
@@ -306,42 +318,42 @@ Setup:
 | q35-4b-mlx-4bit (mlx-lm 4bit) | 10:34 | 32768 | 31849 | 166.2 | 192 | 16.4 | 181.7 (181.7) | 12.88 | – | 40.0 | 2.0209 | 1.0783 |
 | q35-4b-mlx-6bit (mlx-lm 6bit) | 11:01 | 4096 | 3603 | 16.1 | 224 | 15.7 | 32.3 (33.2) | 6.30 | – | 38.0 | 0.3398 | 0.1731 |
 | q35-4b-mlx-6bit (mlx-lm 6bit) | 11:01 | 16384 | 15671 | 75.9 | 206 | 14.1 | 94.1 (96.2) | 9.26 | – | 39.9 | 1.0441 | 0.5563 |
-| g4-26b-a4b-ollama-lib-np1 (ollama lib) | 17:36 | 4096 | 3627 | 14.0 | 263 | 26.6 | 23.5 (23.7) | 4.39 | – | 31.4 | 0.1986 | 0.0831 |
-| g4-26b-a4b-ollama-lib-np1 (ollama lib) | 17:36 | 16384 | 15569 | 91.7 | 171 | 23.6 | 102.4 (102.4) | 3.54 | – | 23.6 | 0.6707 | 0.1397 |
-| g4-26b-a4b-ollama-lib-np1 (ollama lib) | 17:36 | 32768 | 31336 | 274.3 | 115 | 17.0 | 289.4 (289.4) | 4.74 | – | 22.2 | 1.7828 | 0.2814 |
-| g4-26b-a4b-ollama-lib-np4 (ollama lib) | 17:52 | 4096 | 3627 | 15.6 | 233 | 22.2 | 27.2 (27.7) | 6.92 | 17.10 | 27.3 | 0.2056 | 0.0651 |
-| g4-26b-a4b-llamacpp-blob (llama.cpp same-as-ollama) | 18:02 | 4096 | 3627 | 12.2 | 255 | 27.4 | 21.3 (22.1) | 3.95 | 15.55 | 26.6 | 0.1601 | 0.0470 |
-| g4-26b-a4b-llamacpp-blob (llama.cpp same-as-ollama) | 18:02 | 16384 | 15569 | 83.1 | 154 | 23.8 | 93.8 (93.8) | 4.74 | 15.41 | 21.3 | 0.5544 | 0.0680 |
-| q35-4b-ollama-lib-np1 (ollama nvfp4) | 19:10 | 4096 | 3603 | 9.8 | 373 | 22.5 | 21.1 (22.8) | 7.38 | 3.75 | 22.7 | 0.1365 | 0.0236 |
-| q35-4b-ollama-lib-np1 (ollama nvfp4) | 19:10 | 8192 | 7670 | 24.2 | 321 | – | 24.4 (25.4) | 8.55 | 3.75 | 20.2 | 0.1401 | 0.0106 |
-| q35-4b-ollama-lib-np1 (ollama nvfp4) | 19:10 | 16384 | 15671 | 57.7 | 272 | – | 57.9 (58.1) | 9.73 | 3.66 | 20.5 | 0.3294 | 0.0293 |
-| q35-4b-ollama-lib-np1 (ollama nvfp4) | 19:10 | 32768 | 31849 | 141.5 | 225 | – | 141.7 (141.7) | 13.97 | 3.62 | 20.6 | 0.8113 | 0.0764 |
-| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 19:21 | 4096 | 3603 | 10.7 | 288 | 25.8 | 20.7 (20.8) | 3.00 | 5.76 | 27.9 | 0.1598 | 0.0527 |
-| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 19:21 | 8192 | 7670 | 17.1 | 268 | 24.7 | 27.4 (27.5) | 3.62 | 6.39 | 27.9 | 0.2129 | 0.0707 |
-| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 19:21 | 16384 | 15671 | 36.0 | 237 | 22.5 | 47.3 (47.4) | 4.21 | 6.84 | 28.0 | 0.3677 | 0.1224 |
-| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 19:21 | 32768 | 31849 | 89.1 | 188 | 17.4 | 103.8 (103.8) | 4.78 | 6.07 | 29.2 | 0.8424 | 0.3041 |
-| g4-12b-ollama-lib-np1 (ollama nvfp4) | 19:31 | 4096 | 3542 | 33.5 | 108 | 14.3 | 50.6 (52.6) | 11.83 | 2.86 | 23.8 | 0.3317 | 0.0723 |
-| g4-12b-ollama-lib-np1 (ollama nvfp4) | 19:31 | 8192 | 7524 | 75.5 | 100 | 13.4 | 94.0 (96.1) | 11.83 | 2.81 | 22.7 | 0.5929 | 0.1057 |
-| g4-12b-ollama-lib-np1 (ollama nvfp4) | 19:31 | 16384 | 15422 | 165.4 | 94 | 12.8 | 184.7 (185.9) | 12.90 | 2.81 | 24.7 | 1.2645 | 0.3070 |
-| g4-12b-ollama-lib-np1 (ollama nvfp4) | 19:31 | 32768 | 31336 | 358.8 | 88 | 12.5 | 378.6 (378.6) | 13.97 | 2.82 | 22.5 | 2.3667 | 0.4028 |
-| g4-12b-ollama-lib-np4 (ollama nvfp4) | 20:04 | 4096 | 3542 | 31.9 | 113 | 14.2 | 49.5 (52.0) | 11.84 | 5.82 | 23.2 | 0.3203 | 0.0625 |
-| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 20:29 | 4096 | 3542 | 32.0 | 94 | 10.8 | 55.8 (56.6) | 7.24 | 11.22 | 28.4 | 0.4398 | 0.1508 |
-| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 20:29 | 8192 | 7524 | 58.9 | 77 | 9.4 | 86.1 (90.4) | 8.85 | 9.14 | 29.4 | 0.7238 | 0.2574 |
-| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 20:29 | 16384 | 15422 | 135.8 | 62 | 8.9 | 164.4 (165.6) | 8.94 | 9.27 | 27.9 | 1.2734 | 0.4207 |
-| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 20:29 | 32768 | 31336 | 372.3 | 44 | 8.8 | 401.2 (401.2) | 9.64 | 8.99 | 22.4 | 2.4922 | 0.4113 |
-| g4-12b-mlx-4bit (mlx-lm 4bit) | 21:04 | 4096 | 3542 | 43.1 | 82 | 11.0 | 66.4 (67.6) | 10.74 | 6.16 | 24.6 | 0.4530 | 0.1099 |
-| g4-12b-mlx-4bit (mlx-lm 4bit) | 21:04 | 16384 | 15422 | 198.6 | 78 | 10.4 | 223.0 (225.0) | 15.03 | 5.87 | 25.3 | 1.5693 | 0.4126 |
-| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 4096 | 3603 | 21.0 | 175 | 18.4 | 34.5 (36.7) | 11.83 | 5.51 | 24.3 | 0.2312 | 0.0543 |
-| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 8192 | 7670 | 49.9 | 155 | 18.2 | 63.7 (65.1) | 12.90 | 5.41 | 23.8 | 0.4161 | 0.0904 |
-| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 16384 | 15671 | 111.5 | 141 | 17.4 | 125.8 (126.0) | 17.20 | 5.40 | 22.4 | 0.7830 | 0.1305 |
-| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 32768 | 31849 | 259.8 | 123 | 15.8 | 275.4 (275.4) | 18.27 | 5.41 | 23.1 | 1.7677 | 0.3397 |
-| q35-9b-ollama-lib-np4 (ollama nvfp4) | 22:11 | 4096 | 3603 | 19.5 | 188 | 18.4 | 33.3 (36.5) | 11.84 | 7.14 | 23.9 | 0.2213 | 0.0485 |
-| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 4096 | 3603 | 19.1 | 161 | 15.3 | 35.8 (36.2) | 3.00 | 8.75 | 29.0 | 0.2877 | 0.1023 |
-| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 8192 | 7670 | 30.0 | 154 | 14.9 | 47.1 (47.4) | 3.65 | 8.66 | 29.1 | 0.3786 | 0.1367 |
-| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 16384 | 15671 | 59.8 | 143 | 14.1 | 77.9 (77.9) | 4.26 | 8.28 | 29.1 | 0.6294 | 0.2255 |
-| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 32768 | 31849 | 134.3 | 124 | 12.3 | 155.1 (155.1) | 4.79 | 7.57 | 28.9 | 1.2467 | 0.4421 |
-| q35-9b-mlx-4bit (mlx-lm 4bit) | 22:47 | 4096 | 3603 | 26.6 | 136 | 17.0 | 41.5 (42.1) | 8.36 | 4.39 | 24.1 | 0.2773 | 0.0622 |
-| q35-9b-mlx-4bit (mlx-lm 4bit) | 22:47 | 16384 | 15671 | 120.8 | 130 | 15.8 | 137.0 (137.4) | 11.81 | 4.21 | 24.8 | 0.9434 | 0.2332 |
+| g4-26b-a4b-ollama-lib-np1 (ollama lib) | 17:36 | 4096 | 3627 | 14.0 | 263 | 26.6 | 23.5 (23.7) | 4.39 | – | 31.4 | 0.1986 | 0.1712 |
+| g4-26b-a4b-ollama-lib-np1 (ollama lib) | 17:36 | 16384 | 15569 | 91.7 | 171 | 23.6 | 102.4 (102.4) | 3.54 | – | 23.6 | 0.6707 | 0.5239 |
+| g4-26b-a4b-ollama-lib-np1 (ollama lib) | 17:36 | 32768 | 31336 | 274.3 | 115 | 17.0 | 289.4 (289.4) | 4.74 | – | 22.2 | 1.7828 | 1.3676 |
+| g4-26b-a4b-ollama-lib-np4 (ollama lib) | 17:52 | 4096 | 3627 | 15.6 | 233 | 22.2 | 27.2 (27.7) | 6.92 | 17.10 | 27.3 | 0.2056 | 0.1671 |
+| g4-26b-a4b-llamacpp-blob (llama.cpp same-as-ollama) | 18:02 | 4096 | 3627 | 12.2 | 255 | 27.4 | 21.3 (22.1) | 3.95 | 15.55 | 26.6 | 0.1601 | 0.1270 |
+| g4-26b-a4b-llamacpp-blob (llama.cpp same-as-ollama) | 18:02 | 16384 | 15569 | 83.1 | 154 | 23.8 | 93.8 (93.8) | 4.74 | 15.41 | 21.3 | 0.5544 | 0.4199 |
+| q35-4b-ollama-lib-np1 (ollama nvfp4) | 19:10 | 4096 | 3603 | 9.8 | 373 | 22.5 | 21.1 (22.8) | 7.38 | 3.75 | 22.7 | 0.1365 | 0.1028 |
+| q35-4b-ollama-lib-np1 (ollama nvfp4) | 19:10 | 8192 | 7670 | 24.2 | 321 | – | 24.4 (25.4) | 8.55 | 3.75 | 20.2 | 0.1401 | 0.1022 |
+| q35-4b-ollama-lib-np1 (ollama nvfp4) | 19:10 | 16384 | 15671 | 57.7 | 272 | – | 57.9 (58.1) | 9.73 | 3.66 | 20.5 | 0.3294 | 0.2464 |
+| q35-4b-ollama-lib-np1 (ollama nvfp4) | 19:10 | 32768 | 31849 | 141.5 | 225 | – | 141.7 (141.7) | 13.97 | 3.62 | 20.6 | 0.8113 | 0.6081 |
+| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 19:21 | 4096 | 3603 | 10.7 | 288 | 25.8 | 20.7 (20.8) | 3.00 | 5.76 | 27.9 | 0.1598 | 0.1302 |
+| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 19:21 | 8192 | 7670 | 17.1 | 268 | 24.7 | 27.4 (27.5) | 3.62 | 6.39 | 27.9 | 0.2129 | 0.1736 |
+| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 19:21 | 16384 | 15671 | 36.0 | 237 | 22.5 | 47.3 (47.4) | 4.21 | 6.84 | 28.0 | 0.3677 | 0.2999 |
+| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 19:21 | 32768 | 31849 | 89.1 | 188 | 17.4 | 103.8 (103.8) | 4.78 | 6.07 | 29.2 | 0.8424 | 0.6936 |
+| g4-12b-ollama-lib-np1 (ollama nvfp4) | 19:31 | 4096 | 3542 | 33.5 | 108 | 14.3 | 50.6 (52.6) | 11.83 | 2.86 | 23.8 | 0.3317 | 0.2621 |
+| g4-12b-ollama-lib-np1 (ollama nvfp4) | 19:31 | 8192 | 7524 | 75.5 | 100 | 13.4 | 94.0 (96.1) | 11.83 | 2.81 | 22.7 | 0.5929 | 0.4583 |
+| g4-12b-ollama-lib-np1 (ollama nvfp4) | 19:31 | 16384 | 15422 | 165.4 | 94 | 12.8 | 184.7 (185.9) | 12.90 | 2.81 | 24.7 | 1.2645 | 1.0000 |
+| g4-12b-ollama-lib-np1 (ollama nvfp4) | 19:31 | 32768 | 31336 | 358.8 | 88 | 12.5 | 378.6 (378.6) | 13.97 | 2.82 | 22.5 | 2.3667 | 1.8236 |
+| g4-12b-ollama-lib-np4 (ollama nvfp4) | 20:04 | 4096 | 3542 | 31.9 | 113 | 14.2 | 49.5 (52.0) | 11.84 | 5.82 | 23.2 | 0.3203 | 0.2484 |
+| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 20:29 | 4096 | 3542 | 32.0 | 94 | 10.8 | 55.8 (56.6) | 7.24 | 11.22 | 28.4 | 0.4398 | 0.3601 |
+| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 20:29 | 8192 | 7524 | 58.9 | 77 | 9.4 | 86.1 (90.4) | 8.85 | 9.14 | 29.4 | 0.7238 | 0.5806 |
+| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 20:29 | 16384 | 15422 | 135.8 | 62 | 8.9 | 164.4 (165.6) | 8.94 | 9.27 | 27.9 | 1.2734 | 1.0379 |
+| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 20:29 | 32768 | 31336 | 372.3 | 44 | 8.8 | 401.2 (401.2) | 9.64 | 8.99 | 22.4 | 2.4922 | 1.9171 |
+| g4-12b-mlx-4bit (mlx-lm 4bit) | 21:04 | 4096 | 3542 | 43.1 | 82 | 11.0 | 66.4 (67.6) | 10.74 | 6.16 | 24.6 | 0.4530 | 0.3590 |
+| g4-12b-mlx-4bit (mlx-lm 4bit) | 21:04 | 16384 | 15422 | 198.6 | 78 | 10.4 | 223.0 (225.0) | 15.03 | 5.87 | 25.3 | 1.5693 | 1.2495 |
+| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 4096 | 3603 | 21.0 | 175 | 18.4 | 34.5 (36.7) | 11.83 | 5.51 | 24.3 | 0.2312 | 0.1838 |
+| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 8192 | 7670 | 49.9 | 155 | 18.2 | 63.7 (65.1) | 12.90 | 5.41 | 23.8 | 0.4161 | 0.3293 |
+| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 16384 | 15671 | 111.5 | 141 | 17.4 | 125.8 (126.0) | 17.20 | 5.40 | 22.4 | 0.7830 | 0.6028 |
+| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 32768 | 31849 | 259.8 | 123 | 15.8 | 275.4 (275.4) | 18.27 | 5.41 | 23.1 | 1.7677 | 1.3733 |
+| q35-9b-ollama-lib-np4 (ollama nvfp4) | 22:11 | 4096 | 3603 | 19.5 | 188 | 18.4 | 33.3 (36.5) | 11.84 | 7.14 | 23.9 | 0.2213 | 0.1735 |
+| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 4096 | 3603 | 19.1 | 161 | 15.3 | 35.8 (36.2) | 3.00 | 8.75 | 29.0 | 0.2877 | 0.2366 |
+| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 8192 | 7670 | 30.0 | 154 | 14.9 | 47.1 (47.4) | 3.65 | 8.66 | 29.1 | 0.3786 | 0.3136 |
+| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 16384 | 15671 | 59.8 | 143 | 14.1 | 77.9 (77.9) | 4.26 | 8.28 | 29.1 | 0.6294 | 0.5178 |
+| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 32768 | 31849 | 134.3 | 124 | 12.3 | 155.1 (155.1) | 4.79 | 7.57 | 28.9 | 1.2467 | 1.0243 |
+| q35-9b-mlx-4bit (mlx-lm 4bit) | 22:47 | 4096 | 3603 | 26.6 | 136 | 17.0 | 41.5 (42.1) | 8.36 | 4.39 | 24.1 | 0.2773 | 0.2178 |
+| q35-9b-mlx-4bit (mlx-lm 4bit) | 22:47 | 16384 | 15671 | 120.8 | 130 | 15.8 | 137.0 (137.4) | 11.81 | 4.21 | 24.8 | 0.9434 | 0.7471 |
 <!-- END:perf-1 -->
 
 ### Several users at the same time (4K prompts)
@@ -450,9 +462,11 @@ Setup:
 |---|---|---|---|---|
 | idle, no model loaded (kiwix + background apps running) | 18.67 | 15.75–21.92 | 18.65 | 21.22 |
 | idle, qwen3.5:4b resident in Ollama | 19.08 | 14.49–22.6 | 21.19 | 24.82 |
+| idle, no model loaded (evening) | 5.16 | 3.94–8.81 | 14.81 | 13.04 |
+| idle, qwen3.5:4b resident (evening) | 8.38 | 3.89–12.87 | 18.82 | 13.02 |
 <!-- END:perf-5 -->
 
-"Wh/request" is mean system power × request duration. "Incremental" subtracts the 18.67 W measured with nothing loaded, in the morning. The background was not constant: total system power during inference was 35–46 W in the morning and 22–28 W in the evening for similar work. So the incremental column is only good to a few watts, and morning and evening rows should not be compared on power. Idle readings repeated in the evening and at night are listed above when available.
+"Wh/request" is mean system power × request duration. "Incremental" subtracts an idle baseline: the morning reading (18.67 W) for runs started before 13:00, when another heavy job was running, and the quiet evening reading (5.16 W) after. The afternoon baseline is an ESTIMATE. The background was not constant: total system power during inference was 35–46 W in the morning and 22–28 W in the evening for similar work. So the incremental column is only good to a few watts, and morning and evening rows should not be compared on power. Idle readings repeated in the evening and at night are listed above when available.
 
 ## What was not measured
 
@@ -470,5 +484,5 @@ The quality pipeline is in [EVAL-V2.md § Reproduce](EVAL-V2.md#reproduce). Spee
 python3 bench_perf.py --api ollama --url http://127.0.0.1:11511 --model qwen3.5:4b --label q35-4b-ollama-lib \
     --cache results/cache/v2.jsonl --catalog catalog.json --ctx 4096,8192,16384,32768 --users 1 \
     --reps-map 4096:4,8192:3,16384:2,32768:1 --cold --meta '{"runtime":"ollama","quant":"nvfp4"}' --out results/perf.jsonl
-python3 bench_table.py results/perf.jsonl --background-w 18.67 > perf.md
+python3 bench_table.py results/perf.jsonl --background-w 00:00=18.67,13:00=5.16 > perf.md
 ```

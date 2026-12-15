@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Markdown tables from bench_perf.py output (perf.jsonl).
 
-  python3 bench_table.py perf.jsonl [--labels a,b,...] [--background-w 18.7]
+  python3 bench_table.py perf.jsonl [--labels a,b,...] [--background-w 18.7 | --background-w 00:00=18.7,19:00=5.2]
 
 Decode rates use only requests that generated >= 100 tokens (a 5-token NOT_IN_LIBRARY reply has
 no meaningful decode rate). Medians over warm requests; p95 = nearest rank.
@@ -37,7 +37,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("perf")
     ap.add_argument("--labels", help="only these labels, in this order")
-    ap.add_argument("--background-w", type=float, help="system power with nothing loaded, for incremental Wh")
+    ap.add_argument("--background-w", help="system power with nothing loaded, for incremental Wh: one value, or "
+                    "HH:MM=W,... so each run uses the latest baseline at or before its local start time")
     args = ap.parse_args()
     rows = [json.loads(ln) for ln in open(args.perf) if ln.strip()]
     order = []
@@ -63,6 +64,19 @@ def main():
         if r.get("t_start") and r.get("label"):
             first_t[r["label"]] = min(first_t.get(r["label"], r["t_start"]), r["t_start"])
 
+    bases = []
+    for part in (args.background_w or "").split(","):
+        if part.strip():
+            hm, _, w = part.rpartition("=")
+            bases.append((hm.strip() or "00:00", float(w)))
+    bases.sort()
+
+    def background(label):
+        """Idle baseline for this run (None if the run started before the first baseline)."""
+        t = started(label)
+        b = [w for hm, w in bases if t != "–" and hm <= t]
+        return b[-1] if b else None
+
     def started(label):
         """Local start time of the run: background load on a shared machine drifts over the day."""
         t = first_t.get(label)
@@ -85,7 +99,8 @@ def main():
             tot = [x["total_s"] for x in xs]
             w = med([x.get("sys_w_avg") for x in xs])
             wh = med([x.get("sys_wh") for x in xs])
-            inc = (w - args.background_w) * med(tot) / 3600 if (w and args.background_w) else None
+            bg = background(label)
+            inc = (w - bg) * med(tot) / 3600 if (w and bg is not None) else None
             print(f"| {label} ({meta.get('runtime', '').split(' ')[0]} {meta.get('quant', '')}) | {started(label)} | {ctx} | "
                   f"{f(med([x.get('prompt_tokens') for x in xs]), 0)} | {f(med([x['ttft_s'] for x in xs]))} | "
                   f"{f(med([prompt_tps(x) for x in xs]), 0)} | {f(med([gen_tps(x) for x in xs]))} | "
