@@ -73,9 +73,11 @@ def main():
     ap.add_argument("--ollama")
     ap.add_argument("--model")
     ap.add_argument("--catalog")
+    librarian.add_accuracy_flags(ap)
     args = ap.parse_args()
 
-    lib = librarian.Librarian(args.kiwix, None, args.ollama, args.model, args.catalog)
+    lib = librarian.Librarian(args.kiwix, None, args.ollama, args.model, args.catalog,
+                              args.rerank, args.cite_check, args.answer_format)
     qs = [json.loads(line) for line in open(args.questions) if line.strip()]
     if args.check:
         sys.exit(0 if check(lib, qs) else 1)

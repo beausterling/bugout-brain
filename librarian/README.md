@@ -101,6 +101,17 @@ Retrieval iterations (hit@5, retrieval only):
 
 A stricter prompt (official medical pages first, keep numbers exactly, disclaimer only for health) measured worse: false refusals went from 4% to 12% and citation accuracy from 79% to 75%. It was reverted.
 
+## Optional accuracy settings (all off by default)
+
+Added by the model lab ([MODEL-LAB.md](MODEL-LAB.md)); none of them changes the default behaviour, and none beat the plain pipeline on the 55-question set by more than noise.
+
+| Flag / env | What it does |
+|---|---|
+| `--rerank <url>` / `LIBRARIAN_RERANK` | Re-orders a 15-page BM25 shortlist with a relevance model before the top 5 go to the model. `<url>` is a `/v1/rerank` endpoint (e.g. `llama-server --reranking` with Qwen3-Reranker-0.6B) or `ollama:nomic-embed-text` (cosine similarity). The not-found gate still uses the BM25 result. If the reranker is down, the BM25 order is kept. |
+| `--cite-check` | After the answer, moves a sentence's `[n]` to the passage that actually contains its words (when another passage clearly does). |
+| `--answer-format quote` / `LIBRARIAN_ANSWER_FORMAT` | The model writes `[n: "exact words"]` for each step; code checks the quote against the passages: it keeps `[n]` if the quote is in passage n, moves it to the passage that does contain it, and keeps the number (marked unverified in the result) if no passage contains it. The quotes themselves are removed from the text people read. |
+| `--options a,b` / `LIBRARIAN_OPTIONS` | Optional pipeline switches, all off by default: `source_priority`, `medical_guard` (#14), `untrusted_wrap` (#15), `fail_closed` (#16), `cleared_only` (#20), `rerank`, `wide_search`, `cite_check`. `--rerank <url>` and `--cite-check` turn on the same `rerank` / `cite_check` switches. What each one does, and what it measured, is in [EVAL-V2.md](EVAL-V2.md) and [BENCH-M2.md](BENCH-M2.md). |
+
 ## Weak spots (honest list)
 
 - **The model sometimes cites the wrong passage.** In the snake-bite answer it took "keep the limb below heart level" from a forum post but cited MedlinePlus, which says heart level for pit vipers. Small models blend passages.

@@ -46,6 +46,11 @@ DEFAULTS = {
     "options": os.environ.get("LIBRARIAN_OPTIONS", ""),
     # Reranker for the `rerank` switch: a llama-server --reranking URL, or ollama:<embedding model>.
     "rerank_url": os.environ.get("LIBRARIAN_RERANK_URL", "http://127.0.0.1:8112"),
+    # Optional, all off by default (see README "Optional accuracy settings"):
+    # a /v1/rerank endpoint (llama-server --reranking, Infinity, TEI...) or "ollama:<embedding model>"
+    "rerank": os.environ.get("LIBRARIAN_RERANK", ""),   # setting it turns the rerank switch on
+    "cite_check": os.environ.get("LIBRARIAN_CITE_CHECK", "") not in ("", "0", "false", "no"),
+    "answer_format": os.environ.get("LIBRARIAN_ANSWER_FORMAT", "plain"),   # plain | quote
 }
 
 MAX_BOOKS = 8          # books searched per question (best catalog match first)
@@ -57,6 +62,8 @@ CHUNK_WORDS = 150      # passage length
 OVERLAP = 40           # words repeated between passages so steps split at a boundary survive
 MIN_SCORE = 2.0        # below this best-passage score we say "not found"
 MIN_COVERAGE = 0.5     # share of the question's key terms a passage must contain
+CITE_MIN_SUPPORT = 0.5 # cite check: a sentence must share this share of its words with a passage...
+CITE_MARGIN = 0.2      # ...and beat the cited passage by this much before its [n] is moved
 
 # Index and listing pages that match many words but hold no answer.
 SKIP_PATHS = re.compile(r"/questions/tagged/|/tags/|/users/|/imagepages/|/languages/|/presentations/")
@@ -88,8 +95,6 @@ PIPELINE_OPTIONS = {
     "cite_check": "citation repair (model lab): a sentence whose words are clearly in another passage than the one "
                   "it cites gets its [n] moved to that passage",
 }
-CITE_MIN_SUPPORT = 0.5  # cite_check: a sentence must share this share of its words with a passage...
-CITE_MARGIN = 0.2       # ...and beat the cited passage by this much before its [n] is moved
 
 # Reviewed references (medical) vs community Q&A. Used only by the optional switches.
 FORUM_MARK = "stackexchange"
@@ -107,6 +112,14 @@ HEALTH_WEAK = tuple("""
 cut burn break broken bone blood heat head heart chest eye nose tooth teeth baby infant child birth labor
 breath sick pain hurt shock attack disease virus bacteri drink water swallow skin finger leg arm
 """.split())
+
+QUOTE_RULES = (
+    "Answer format: after each step or fact, put the passage number and a short exact quote "
+    "(3 to 12 words copied from that passage) that supports it, like this:\n"
+    "- Pinch the soft part of the nose [2: \"pinch the soft part of the nose\"]\n"
+    "Only use a passage number if the quote is really in that passage.\n\n"
+)
+QUOTE_CITE = re.compile(r"\[(\d+):\s*[\"“”']([^\]]*?)[\"“”']\s*\]")
 
 
 class LibraryDown(Exception):
@@ -267,7 +280,8 @@ def bm25(query_terms, docs, k1=1.2, b=0.75):
 # ---------------------------------------------------------------- the librarian
 
 class Librarian:
-    def __init__(self, kiwix=None, public_kiwix=None, ollama=None, model=None, catalog=None, options=None):
+    def __init__(self, kiwix=None, public_kiwix=None, ollama=None, model=None, catalog=None, options=None,
+                 rerank=None, cite_check=None, answer_format=None):
         opts = DEFAULTS["options"] if options is None else options
         if isinstance(opts, str):
             opts = [o.strip() for o in opts.split(",") if o.strip()]
@@ -275,6 +289,16 @@ class Librarian:
         if unknown:
             raise ValueError(f"unknown librarian option(s): {', '.join(sorted(unknown))}")
         self.options = set(opts)
+        # --rerank URL / LIBRARIAN_RERANK and --cite-check / LIBRARIAN_CITE_CHECK (model lab) are the same
+        # switches as options "rerank" and "cite_check"; self.rerank is the reranker URL ("" = none).
+        rr = DEFAULTS["rerank"] if rerank is None else rerank
+        if rr:
+            self.options.add("rerank")
+        self.rerank = rr or (DEFAULTS["rerank_url"] if "rerank" in self.options else "")
+        if DEFAULTS["cite_check"] if cite_check is None else cite_check:
+            self.options.add("cite_check")
+        self.cite_check = "cite_check" in self.options
+        self.answer_format = answer_format or DEFAULTS["answer_format"]
         self.last_stats = {}
         self.kiwix = (kiwix or DEFAULTS["kiwix"]).rstrip("/")
         self.public_kiwix = (public_kiwix or DEFAULTS["public_kiwix"] or self.kiwix).rstrip("/")
@@ -451,23 +475,25 @@ class Librarian:
         return pool[:PASSAGES]
 
     def rerank_passages(self, question, passages):
-        """Re-order by reranker score (BM25 order kept if the reranker is unreachable)."""
+        """Re-orders passages by a reranker score. The not-found gate still uses the BM25
+        scores, so a reranker never makes the librarian answer a question it would refuse.
+        If the reranker is unreachable the BM25 order is kept."""
         docs = [p["title"] + "\n" + p["text"] for p in passages]
-        url = DEFAULTS["rerank_url"]
         try:
-            scores = (self._embed_scores(url[len("ollama:"):], question, docs) if url.startswith("ollama:")
-                      else self._rerank_scores(url, question, docs))
+            if self.rerank.startswith("ollama:"):
+                scores = self._embed_scores(self.rerank[len("ollama:"):], question, docs)
+            else:
+                scores = self._rerank_scores(question, docs)
         except (OSError, ValueError, KeyError) as e:
             sys.stderr.write(f"librarian: reranker failed, keeping BM25 order ({e})\n")
             return passages
-        for p, sc in zip(passages, scores):
-            p["rerank"] = sc
+        for p, s in zip(passages, scores):
+            p["rerank"] = s
         return sorted(passages, key=lambda p: -p["rerank"])
 
-    @staticmethod
-    def _rerank_scores(url, question, docs):
+    def _rerank_scores(self, question, docs):
         """Jina/Cohere-style POST <url>/v1/rerank, as served by llama-server --reranking."""
-        url = url.rstrip("/")
+        url = self.rerank.rstrip("/")
         url = url if url.endswith("/rerank") else url + "/v1/rerank"
         body = json.dumps({"query": question, "documents": docs, "top_n": len(docs)}).encode()
         req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
@@ -519,6 +545,7 @@ class Librarian:
             f"If the passages do not answer the question, reply with exactly {NOT_FOUND_TOKEN} and nothing else. "
             "Be short and practical: a few sentences or steps. Never say a wild plant or mushroom is safe to eat.\n\n"
             + self.priority_rules()
+            + (QUOTE_RULES if self.answer_format == "quote" else "")
             + self.catalog_md
         )
 
@@ -621,6 +648,8 @@ class Librarian:
             reply, result["guard_dropped"] = drop_unsupported_medical(reply, passages)
             if not re.search(r"\[\d+\]", reply):
                 return refuse("medical_guard_unsupported", VALIDATION_FAILED)
+        if self.answer_format == "quote":
+            reply, result["quotes"] = check_quotes(reply, passages)
         if "cite_check" in self.options:
             reply, result["moved_citations"] = check_citations(reply, passages)
         cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", reply) if 1 <= int(n) <= len(passages)})
@@ -637,6 +666,33 @@ class Librarian:
             reply += "\n\n" + MEDICAL_NOTE
         result.update(answer=reply, refused=False, seconds=round(time.time() - t0, 2))
         return result
+
+
+def _norm_words(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def check_quotes(reply, passages):
+    """Quote format: '[n: "exact words"]'. Keep [n] when the quote is in passage n; if it is
+    in another passage, cite that one; if it is in none, keep the number but mark the
+    quote unverified. Quotes are removed from the text people read (the link is enough)."""
+    texts = [" ".join(_norm_words(p["title"] + " " + p["text"])) for p in passages]
+    log = []
+
+    def fix(m):
+        n, quote = int(m.group(1)), " ".join(_norm_words(m.group(2)))
+        where = [i + 1 for i, t in enumerate(texts) if quote and quote in t]
+        if not quote or not (1 <= n <= len(passages)):
+            log.append({"n": n, "found_in": where, "status": "bad"})
+            return f"[{where[0]}]" if where else ""
+        status = "ok" if n in where else ("moved" if where else "unverified")
+        new = n if n in where or not where else where[0]
+        log.append({"n": n, "to": new, "status": status})
+        return f"[{new}]"
+
+    out = QUOTE_CITE.sub(fix, reply)
+    return re.sub(r"(\[\d+\])(\s*\1)+", r"\1", out), log
+
 
 
 # ---------------------------------------------------------------- optional-switch helpers
@@ -836,6 +892,15 @@ def make_handler(lib):
 
 # ---------------------------------------------------------------- CLI
 
+def add_accuracy_flags(ap):
+    ap.add_argument("--rerank", default=None, help="reranker: URL of a /v1/rerank endpoint "
+                    "(llama-server --reranking) or ollama:<embedding model> (default off)")
+    ap.add_argument("--cite-check", action="store_true", default=None,
+                    help="move a sentence's [n] to the passage that actually holds its words")
+    ap.add_argument("--answer-format", choices=["plain", "quote"], default=None,
+                    help="quote: the model quotes the passage behind each step; code checks the quote")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--kiwix", help=f"kiwix-serve URL (default {DEFAULTS['kiwix']})")
@@ -844,6 +909,7 @@ def main():
     ap.add_argument("--model", help=f"Ollama model (default {DEFAULTS['model']})")
     ap.add_argument("--catalog", help="catalog.json from build_catalog.py")
     ap.add_argument("--options", help="comma-separated optional switches: " + ", ".join(PIPELINE_OPTIONS))
+    add_accuracy_flags(ap)
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("ask", help="answer a question with citations")
     a.add_argument("question", nargs="+")
@@ -855,7 +921,8 @@ def main():
     v.add_argument("--port", type=int, default=8110)
     args = ap.parse_args()
 
-    lib = Librarian(args.kiwix, args.public_kiwix, args.ollama, args.model, args.catalog, args.options)
+    lib = Librarian(args.kiwix, args.public_kiwix, args.ollama, args.model, args.catalog, args.options,
+                    args.rerank, args.cite_check, args.answer_format)
     if args.cmd == "ask":
         r = lib.ask(" ".join(args.question))
         if args.json:
