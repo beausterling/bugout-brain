@@ -625,19 +625,29 @@ class Librarian:
         if "medical_guard" in self.options and health and not any(is_medical(p) for p in passages):
             return refuse("medical_guard_no_reference")
         msgs = self.messages(question, passages)
-        reply = self.chat(msgs)
+        raw = self.chat(msgs)
         stats = [self.last_stats]
+
+        def normalize(r):
+            # Quote citations '[n: "words"]' become '[n]' before any validation, so fail_closed
+            # and medical_guard see real citations (check_quotes also verifies the quotes).
+            if self.answer_format == "quote":
+                r, result["quotes"] = check_quotes(r, passages)
+            return r
+
+        reply = normalize(raw)
         if "fail_closed" in self.options and NOT_FOUND_TOKEN not in reply:
             problem = validate_reply(reply, len(passages))
             if problem:
                 result["validation_retry"] = problem
-                reply = self.chat(msgs + [
-                    {"role": "assistant", "content": reply},
+                raw = self.chat(msgs + [
+                    {"role": "assistant", "content": raw},
                     {"role": "user", "content": "That reply can't be shown: " + problem + ". Answer again using only "
                      "the passages, with a [n] citation on every line, or reply exactly " + NOT_FOUND_TOKEN + "."}])
                 stats.append(self.last_stats)
+                reply = normalize(raw)
         result["llm"] = stats
-        result["raw_answer"] = reply
+        result["raw_answer"] = raw
         if NOT_FOUND_TOKEN in reply:
             return refuse("model")
         if "fail_closed" in self.options:
@@ -649,8 +659,6 @@ class Librarian:
             reply, result["guard_dropped"] = drop_unsupported_medical(reply, passages)
             if not re.search(r"\[\d+\]", reply):
                 return refuse("medical_guard_unsupported", VALIDATION_FAILED)
-        if self.answer_format == "quote":
-            reply, result["quotes"] = check_quotes(reply, passages)
         if "cite_check" in self.options:
             reply, result["moved_citations"] = check_citations(reply, passages)
         cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", reply) if 1 <= int(n) <= len(passages)})

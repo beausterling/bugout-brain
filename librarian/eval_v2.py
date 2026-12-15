@@ -493,7 +493,11 @@ def cmd_answer(args):
     else:
         cache, cache_meta = None, {}
         injections = load_injections(args.injection)
-        cache = [{"qid": q["id"], "question": q["question"], "pool": None} for q in qs.values()]
+        inj_ids = {inj.get("id") for inj in injections}
+        # Main queue excludes injection items (some supply their own question and are in qs);
+        # each injection item is appended exactly once below, with its attack attached.
+        cache = [{"qid": q["id"], "question": q["question"], "pool": None}
+                 for q in qs.values() if q["id"] not in inj_ids]
         for inj in injections:
             base = inj.get("question_id") or inj.get("attach_to")
             cache.append({"qid": inj.get("id"), "question": inj.get("question") or qs[base]["question"], "pool": None,

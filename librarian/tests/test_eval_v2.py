@@ -128,6 +128,17 @@ class TestSwitches(unittest.TestCase):
         self.assertFalse(r["refused"])
         self.assertIn("[1]", r["answer"])
 
+    def test_quote_format_citations_pass_fail_closed(self):
+        # '[n: "quote"]' must be normalized to '[n]' before validate_reply, so a well-formed
+        # quoted answer is not refused and does not trigger a spurious retry.
+        lib = StubLib("fail_closed", ['Pinch the soft part of the nose for 10 minutes [1: "Pinch the soft part of the nose"].'])
+        lib.answer_format = "quote"
+        r = lib.ask("nosebleed, what do I do?", pool=[MED])
+        self.assertFalse(r["refused"])
+        self.assertIn("[1]", r["answer"])
+        self.assertEqual(len(lib.sent), 1)              # no retry
+        self.assertEqual(r["quotes"][0]["status"], "ok")
+
     def test_validate_reply(self):
         self.assertIn("empty", librarian.validate_reply("  ", 3))
         self.assertIn("don't exist", librarian.validate_reply("Do this [4].", 3))
