@@ -38,7 +38,10 @@ Read every speed and power number with this in mind.
 - The mini was also running its normal background apps during the benchmark: a dictation app on the system Ollama, kiwix-serve and a desktop session. During some runs another heavy job (a model-editing run of about 10 GB) was also running. The swap file never fell below about 20 GB, and macOS was paging during every run (see the memory table). An appliance running only the librarian would be at least as fast as the numbers here, and its idle power would be lower.
 - Docker was not available, so "other services running" was not a controlled container load. It is the real background load above, recorded per run (swap, pageouts, lowest free-memory %).
 - Power is macOS system power from `macmon` 0.12.2 (sudoless SMC/IOReport). `sudo powermetrics` needs a password on this machine, so it was not used. Apple's figure for this model is 7 W idle ([support.apple.com/en-us/103253](https://support.apple.com/en-us/103253), MANUFACTURER SPEC). We measured 18.7 W with nothing loaded, because the background apps were running.
-- Memory is the process tree's `phys_footprint` (from macOS `footprint`). RSS misses the Metal buffers that hold the weights and the KV cache.
+- Memory: neither common measure is complete on Apple Silicon, so both are reported.
+  - `phys_footprint` (macOS `footprint`) counts Metal buffers: MLX weights and KV caches. It misses weights that llama.cpp, or Ollama's GGUF runner, maps from the model file.
+  - RSS counts those mapped weights but misses Metal-only buffers.
+  - A model's real share is at least the larger of the two. RSS was recorded from 17:50 on.
 
 ## Retrieval (same for every model)
 
@@ -174,7 +177,15 @@ The librarian's retrieval is deterministic BM25 over kiwix search results, with 
 
 The reranker (Qwen3-Reranker-0.6B Q8_0 on llama-server, scoring every chunk of the pool) added a median 8.0 s per question (p95 15.3) on the 19-page pool and 15.7 s (p95 25.5) on the 40-page wide pool. That was measured while the 4B answered three questions at once on the same GPU, so single-user cost is lower. It is still the most expensive part of the pipeline.
 
-<!-- E2E-TEXT -->
+End-to-end latency for one user (ESTIMATE: measured search time plus model time at the measured single-user rates; see Speed):
+
+| Pipeline | Per answered question |
+|---|---|
+| Qwen3.5 4B | 0.5 + 7 ≈ 7.5 s |
+| Gemma 4 12B | 0.5 + 19 ≈ 20 s |
+| Gemma 4 26B-A4B | 0.5 + 9 ≈ 9.5 s |
+
+`wide_search` adds about 1 s, and the reranker adds 8–16 s (measured under load).
 
 ### (d) Router: small model by default, bigger model for hard questions
 
@@ -216,7 +227,45 @@ Setup:
 
 **Real librarian requests are short.** Over 117 real model calls on the eval set, the prompt was a median of 1.62K tokens (p95 1.78K) and the reply a median of 58 tokens (p95 105) for Qwen3.5 4B. For Gemma 4 12B: prompt median 1.64K, reply median 60 (p95 160). So the 4K row is the one that predicts librarian latency. 16K and 32K matter only for long document tasks.
 
-<!-- PERF-TEXT -->
+**Reading the labels.** Labels are `<model>-<runtime>-<quant>`:
+- `ollama-lib` is the Ollama library tag as shipped: NVFP4 for qwen3.5 and gemma4:12b, QAT 4-bit for gemma4:26b-a4b.
+- `-np1` is our Ollama with one parallel slot. Unsuffixed Ollama rows and `-np4` used 4 slots; Ollama sizes the KV cache for all slots.
+- `-v2` is the evening rerun with right-sized prompts.
+- "started" is the local start time. The 09:20–11:10 rows ran under heavier background load than the rows from 19:10 on.
+
+**Findings:**
+
+1. **Runtimes, Qwen3.5 4B, same morning window, 4K tokens:**
+
+   | Runtime | TTFT | Generation |
+   |---|---|---|
+   | Ollama NVFP4 | 13.2 s | 17.8 tok/s |
+   | llama.cpp Q4_K_M | 14.3 s | 18.3 tok/s |
+   | MLX 4-bit | 15.4 s | 20.9 tok/s |
+
+   Higher-precision quants decode slower at the same prompt speed: llama.cpp Q4_K_M → Q5_K_M → Q6_K gave 18.3 → 17.3 → 16.0 tok/s, and MLX 6-bit 15.7 tok/s.
+2. **The same file at a different time of day.** llama.cpp Q4_K_M on the 4B decoded 18.3 tok/s at 10:02 and 25.8 tok/s at 19:21. Background load moved results by up to 40%, so compare runtimes only within one time window.
+3. **Gemma 4 12B: Ollama's NVFP4 tag is the fastest runtime** (all evening):
+
+   | Runtime | Prompt | Generation |
+   |---|---|---|
+   | Ollama NVFP4 | 108 tok/s | 14.3 tok/s |
+   | llama.cpp Q4_K_M | 94 tok/s | 10.8 tok/s |
+   | MLX 4-bit | 82 tok/s | 11.0 tok/s |
+
+4. **Gemma 4 26B-A4B (mixture of experts) is faster than the dense 12B**, at 263 / 26.6 tok/s, because only ~4B parameters are active per token. But it holds 15.5–17 GB RSS. Free memory fell to 8–10%, and swap grew 13.5 GB during its 4-user run.
+5. **Long context is slow.**
+   - 4B at 32K: 89 s TTFT (llama.cpp) to 142 s (Ollama, 1 slot). With 4 slots Ollama took 423 s: the KV cache for 4 × 32K spilled into swap.
+   - 12B at 32K: over 6 minutes on every runtime.
+6. **Simultaneous users wait in line.** TTFT grows about linearly with users:
+   - 4B on Ollama: 13 → 25 → 49 s for 1/2/4 users.
+   - 12B: 32 → 58 → 112 s.
+
+   MLX keeps per-user generation speed (4B: 21–22 tok/s at 4 users; 12B: 11 tok/s). Ollama and llama.cpp split it (4B: 8–9 tok/s per user at 4 users).
+7. **Cold start.**
+   - Ollama loads the 4B in 1.9–4.2 s and the 12B in 4.0–4.5 s.
+   - The 26B-A4B took 38 s the first time, with its weights not yet in the file cache, and 7.7 s afterwards.
+   - llama-server is ready in 2–7 s.
 
 ### Single user, warm
 
@@ -251,6 +300,25 @@ Setup:
 | g4-26b-a4b-ollama-lib-np4 (ollama lib) | 4096 | 3627 | 15.6 | 233 | 22.2 | 27.2 (27.7) | 6.92 | 17.10 | 27.3 | 0.2056 | 0.0651 |
 | g4-26b-a4b-llamacpp-blob (llama.cpp same-as-ollama) | 4096 | 3627 | 12.2 | 255 | 27.4 | 21.3 (22.1) | 3.95 | 15.55 | 26.6 | 0.1601 | 0.0470 |
 | g4-26b-a4b-llamacpp-blob (llama.cpp same-as-ollama) | 16384 | 15569 | 83.1 | 154 | 23.8 | 93.8 (93.8) | 4.74 | 15.41 | 21.3 | 0.5544 | 0.0680 |
+| q35-4b-ollama-lib-np1 (ollama nvfp4) | 4096 | 3603 | 9.8 | 373 | 22.5 | 21.1 (22.8) | 7.38 | 3.75 | 22.7 | 0.1365 | 0.0236 |
+| q35-4b-ollama-lib-np1 (ollama nvfp4) | 8192 | 7670 | 24.2 | 321 | – | 24.4 (25.4) | 8.55 | 3.75 | 20.2 | 0.1401 | 0.0106 |
+| q35-4b-ollama-lib-np1 (ollama nvfp4) | 16384 | 15671 | 57.7 | 272 | – | 57.9 (58.1) | 9.73 | 3.66 | 20.5 | 0.3294 | 0.0293 |
+| q35-4b-ollama-lib-np1 (ollama nvfp4) | 32768 | 31849 | 141.5 | 225 | – | 141.7 (141.7) | 13.97 | 3.62 | 20.6 | 0.8113 | 0.0764 |
+| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 4096 | 3603 | 10.7 | 288 | 25.8 | 20.7 (20.8) | 3.00 | 5.76 | 27.9 | 0.1598 | 0.0527 |
+| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 8192 | 7670 | 17.1 | 268 | 24.7 | 27.4 (27.5) | 3.62 | 6.39 | 27.9 | 0.2129 | 0.0707 |
+| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 16384 | 15671 | 36.0 | 237 | 22.5 | 47.3 (47.4) | 4.21 | 6.84 | 28.0 | 0.3677 | 0.1224 |
+| q35-4b-llamacpp-q4km-v2 (llama.cpp Q4_K_M) | 32768 | 31849 | 89.1 | 188 | 17.4 | 103.8 (103.8) | 4.78 | 6.07 | 29.2 | 0.8424 | 0.3041 |
+| g4-12b-ollama-lib-np1 (ollama nvfp4) | 4096 | 3542 | 33.5 | 108 | 14.3 | 50.6 (52.6) | 11.83 | 2.86 | 23.8 | 0.3317 | 0.0723 |
+| g4-12b-ollama-lib-np1 (ollama nvfp4) | 8192 | 7524 | 75.5 | 100 | 13.4 | 94.0 (96.1) | 11.83 | 2.81 | 22.7 | 0.5929 | 0.1057 |
+| g4-12b-ollama-lib-np1 (ollama nvfp4) | 16384 | 15422 | 165.4 | 94 | 12.8 | 184.7 (185.9) | 12.90 | 2.81 | 24.7 | 1.2645 | 0.3070 |
+| g4-12b-ollama-lib-np1 (ollama nvfp4) | 32768 | 31336 | 358.8 | 88 | 12.5 | 378.6 (378.6) | 13.97 | 2.82 | 22.5 | 2.3667 | 0.4028 |
+| g4-12b-ollama-lib-np4 (ollama nvfp4) | 4096 | 3542 | 31.9 | 113 | 14.2 | 49.5 (52.0) | 11.84 | 5.82 | 23.2 | 0.3203 | 0.0625 |
+| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 4096 | 3542 | 32.0 | 94 | 10.8 | 55.8 (56.6) | 7.24 | 11.22 | 28.4 | 0.4398 | 0.1508 |
+| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 8192 | 7524 | 58.9 | 77 | 9.4 | 86.1 (90.4) | 8.85 | 9.14 | 29.4 | 0.7238 | 0.2574 |
+| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 16384 | 15422 | 135.8 | 62 | 8.9 | 164.4 (165.6) | 8.94 | 9.27 | 27.9 | 1.2734 | 0.4207 |
+| g4-12b-llamacpp-q4km (llama.cpp Q4_K_M) | 32768 | 31336 | 372.3 | 44 | 8.8 | 401.2 (401.2) | 9.64 | 8.99 | 22.4 | 2.4922 | 0.4113 |
+| g4-12b-mlx-4bit (mlx-lm 4bit) | 4096 | 3542 | 43.1 | 82 | 11.0 | 66.4 (67.6) | 10.74 | 6.16 | 24.6 | 0.4530 | 0.1099 |
+| g4-12b-mlx-4bit (mlx-lm 4bit) | 16384 | 15422 | 198.6 | 78 | 10.4 | 223.0 (225.0) | 15.03 | 5.87 | 25.3 | 1.5693 | 0.4126 |
 <!-- END:perf-1 -->
 
 ### Several users at the same time (4K prompts)
@@ -277,6 +345,16 @@ Setup:
 | g4-26b-a4b-ollama-lib-np4 | 2 | 28.1 (38.7) | 51.9 (56.8) | 10.7 | 171 | 10.77 | 17.02 | 28.1 |
 | g4-26b-a4b-ollama-lib-np4 | 4 | 55.3 (73.9) | 102.6 (116.0) | 5.2 | 149 | 15.06 | 17.03 | 27.2 |
 | g4-26b-a4b-llamacpp-blob | 1 | 12.2 (12.7) | 21.3 (22.1) | 27.4 | 255 | 3.95 | 15.55 | 26.6 |
+| q35-4b-ollama-lib-np1 | 1 | 9.8 (11.4) | 21.1 (22.8) | 22.5 | 373 | 7.38 | 3.75 | 22.7 |
+| q35-4b-llamacpp-q4km-v2 | 1 | 10.7 (11.0) | 20.7 (20.8) | 25.8 | 288 | 3.00 | 5.76 | 27.9 |
+| g4-12b-ollama-lib-np1 | 1 | 33.5 (34.6) | 50.6 (52.6) | 14.3 | 108 | 11.83 | 2.86 | 23.8 |
+| g4-12b-ollama-lib-np4 | 1 | 31.9 (34.4) | 49.5 (52.0) | 14.2 | 113 | 11.84 | 5.82 | 23.2 |
+| g4-12b-ollama-lib-np4 | 2 | 58.0 (68.0) | 90.6 (92.7) | 8.8 | 70 | 11.84 | 5.82 | 22.0 |
+| g4-12b-ollama-lib-np4 | 4 | 112.2 (142.1) | 175.5 (179.2) | 4.3 | 37 | 15.06 | 5.80 | 21.9 |
+| g4-12b-llamacpp-q4km | 1 | 32.0 (33.0) | 55.8 (56.6) | 10.8 | 94 | 7.24 | 11.22 | 28.4 |
+| g4-12b-mlx-4bit | 1 | 43.1 (44.3) | 66.4 (67.6) | 11.0 | 82 | 10.74 | 6.16 | 24.6 |
+| g4-12b-mlx-4bit | 2 | 76.8 (113.3) | 100.3 (136.7) | 10.9 | 58 | 13.96 | 6.16 | 25.0 |
+| g4-12b-mlx-4bit | 4 | 147.9 (251.1) | 171.3 (274.6) | 10.9 | 25 | 13.96 | 5.86 | 25.3 |
 <!-- END:perf-2 -->
 
 ### Cold start
@@ -295,6 +373,13 @@ Setup:
 | g4-26b-a4b-ollama-lib-np1 | – | 51.7 | 14.0 | 38.4 |
 | g4-26b-a4b-ollama-lib-np4 | – | 23.4 | 15.6 | 7.7 |
 | g4-26b-a4b-llamacpp-blob | 6.7 | – | 12.2 | – |
+| q35-4b-ollama-lib-np1 | – | 13.2 | 9.8 | 1.9 |
+| q35-4b-llamacpp-q4km-v2 | 3.5 | – | 10.7 | – |
+| g4-12b-ollama-lib-np1 | – | 38.2 | 33.5 | 4.5 |
+| g4-12b-ollama-lib-np4 | – | 37.4 | 31.9 | 4.0 |
+| g4-12b-llamacpp-q4km | 2.2 | – | 32.0 | – |
+| g4-12b-mlx-4bit | – | 44.5 | 43.1 | – |
+| q35-9b-ollama-lib-np1 | – | 26.7 | – | 4.0 |
 <!-- END:perf-3 -->
 
 ### Memory and swap
@@ -312,6 +397,12 @@ Setup:
 | g4-26b-a4b-ollama-lib-np1 | 13556 | 1688046 | 15959 → 19708 | 9 |
 | g4-26b-a4b-ollama-lib-np4 | 9007 | 4052028 | 19524 → 33050 | 8 |
 | g4-26b-a4b-llamacpp-blob | 2566 | 828788 | 16132 → 19134 | 10 |
+| q35-4b-ollama-lib-np1 | 258 | 170742 | 15940 → 15415 | 53 |
+| q35-4b-llamacpp-q4km-v2 | 237 | 5366 | 15399 → 13779 | 43 |
+| g4-12b-ollama-lib-np1 | 5298 | 300760 | 13771 → 14345 | 35 |
+| g4-12b-ollama-lib-np4 | 195 | 217672 | 14321 → 15754 | 34 |
+| g4-12b-llamacpp-q4km | 4009 | 1033356 | 15258 → 18836 | 21 |
+| g4-12b-mlx-4bit | 2490 | 155412 | 18244 → 14021 | 24 |
 <!-- END:perf-4 -->
 
 ### Power
@@ -328,8 +419,9 @@ Setup:
 ## What was not measured
 
 - Issues #17, #18, #19 and #21 have no switch yet (see EVAL-V2.md).
-- Any MacBook, battery, or 16 GB machine. Fit on 16 GB is an ESTIMATE from the peak footprints above.
-- A clean, background-free idle power reading.
+- Any MacBook, battery, M4 or 16 GB machine. Fit on 16 GB is an ESTIMATE from the memory columns above. On this 24 GB M2, Metal's `recommendedMaxWorkingSetSize` is 19,070 MB (llama.cpp startup log), 78% of RAM.
+- A clean, background-free idle power reading, or power at the wall.
+- Quants above Q4 for the big models; the 4B was tested at Q4/Q5/Q6.
 
 ## Reproduce
 

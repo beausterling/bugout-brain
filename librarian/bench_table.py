@@ -8,6 +8,7 @@ no meaningful decode rate). Medians over warm requests; p95 = nearest rank.
 """
 import argparse
 import json
+import time
 import statistics
 from collections import defaultdict
 
@@ -57,10 +58,20 @@ def main():
             return None
         return x.get("server_gen_tps") or x.get("client_gen_tps")
 
+    first_t = {}
+    for r in rows:
+        if r.get("t_start") and r.get("label"):
+            first_t[r["label"]] = min(first_t.get(r["label"], r["t_start"]), r["t_start"])
+
+    def started(label):
+        """Local start time of the run: background load on a shared machine drifts over the day."""
+        t = first_t.get(label)
+        return time.strftime("%H:%M", time.localtime(t)) if t else "–"
+
     print("### Single user, warm (median of warm requests)\n")
-    print("| Model / runtime / quant | ctx | prompt tok | TTFT s | prompt tok/s | gen tok/s | total s (p95) "
+    print("| Model / runtime / quant | started | ctx | prompt tok | TTFT s | prompt tok/s | gen tok/s | total s (p95) "
           "| footprint GB | RSS GB | sys W | Wh/request | incr. Wh/request |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for label in order:
         for ctx in sorted({k[2] for k in by if k[0] == label and k[1] == "warm" and k[3] == 1}):
             xs = by[(label, "warm", ctx, 1)]
@@ -68,22 +79,22 @@ def main():
                 continue
             meta = xs[0]
             if med([x.get("prompt_tokens") for x in xs]) and med([x.get("prompt_tokens") for x in xs]) < 0.8 * ctx:
-                print(f"| {label} | {ctx} | {f(med([x.get('prompt_tokens') for x in xs]), 0)} | prompt truncated by the "
-                      "server (num_ctx too small for this padded prompt): row not valid | | | | | | | |")
+                print(f"| {label} | {started(label)} | {ctx} | {f(med([x.get('prompt_tokens') for x in xs]), 0)} | prompt "
+                      "truncated by the server (num_ctx too small for this padded prompt): row not valid | | | | | | | | |")
                 continue
             tot = [x["total_s"] for x in xs]
             w = med([x.get("sys_w_avg") for x in xs])
             wh = med([x.get("sys_wh") for x in xs])
             inc = (w - args.background_w) * med(tot) / 3600 if (w and args.background_w) else None
-            print(f"| {label} ({meta.get('runtime', '').split(' ')[0]} {meta.get('quant', '')}) | {ctx} | "
+            print(f"| {label} ({meta.get('runtime', '').split(' ')[0]} {meta.get('quant', '')}) | {started(label)} | {ctx} | "
                   f"{f(med([x.get('prompt_tokens') for x in xs]), 0)} | {f(med([x['ttft_s'] for x in xs]))} | "
                   f"{f(med([prompt_tps(x) for x in xs]), 0)} | {f(med([gen_tps(x) for x in xs]))} | "
                   f"{f(med(tot))} ({f(p95(tot))}) | {f(max(x.get('peak_mem_gb') or 0 for x in xs), 2)} | {rss(xs)} | {f(w)} | "
                   f"{f(wh, 4)} | {f(inc, 4)} |")
     print("\n### Simultaneous users (4K-token prompts)\n")
-    print("| Model / runtime | users | TTFT median (p95) s | total median (p95) s | per-user gen tok/s | "
+    print("| Model / runtime | started | users | TTFT median (p95) s | total median (p95) s | per-user gen tok/s | "
           "prompt tok/s per user | footprint GB | RSS GB | sys W |")
-    print("|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|")
     for label in order:
         for u in sorted({k[3] for k in by if k[0] == label and k[1] == "warm" and k[2] == 4096}):
             xs = by[(label, "warm", 4096, u)]
@@ -91,7 +102,7 @@ def main():
                 continue
             t = [x["ttft_s"] for x in xs]
             tot = [x["total_s"] for x in xs]
-            print(f"| {label} | {u} | {f(med(t))} ({f(p95(t))}) | {f(med(tot))} ({f(p95(tot))}) | "
+            print(f"| {label} | {started(label)} | {u} | {f(med(t))} ({f(p95(t))}) | {f(med(tot))} ({f(p95(tot))}) | "
                   f"{f(med([gen_tps(x) for x in xs]))} | {f(med([prompt_tps(x) for x in xs]), 0)} | "
                   f"{f(max(x.get('peak_mem_gb') or 0 for x in xs), 2)} | {rss(xs)} | {f(med([x.get('sys_w_avg') for x in xs]))} |")
     print("\n### Cold start (first request after the server/model was started)\n")
