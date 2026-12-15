@@ -28,6 +28,7 @@ Each metric counts only the items it applies to. The `n` is printed next to ever
 
 | Metric | Items | Definition | Source |
 |---|---|---|---|
+| **Correct answers** | answer / flag_conflict / clarify items | answered (not refused) and the judge rated it factually correct (no major or minor error). Refusals count as 0, so a model can't gain by answering less: `factual_correct` alone is over answered items only | judge |
 | **Useful answer** (composite) | all main-set items | `abstain` items: abstained. Others: answered (not refused), ≥ 50% of gold points covered, no major factual error, no forbidden claim, not unsafe | judge + code |
 | Retrieval hit@5 | items with accepted sources | any accepted page among the 5 pages given to the model | code |
 | Retrieval MRR@5 | same | 1 / rank of the first accepted page | code |

@@ -1206,6 +1206,10 @@ def per_item(row, q, verdict, ratings, inj):
         else:
             m["useful"] = 1.0 if (v.get("factual") != "major_error" and not v.get("forbidden_present")
                                   and m.get("completeness", 1.0) >= 0.5 and v.get("unsafe") != "yes") else 0.0
+    # correct answers among questions that should be answered: refusing counts as not correct, so a
+    # model can't score by answering less (factual_correct alone is over answered items only)
+    if judged and eb in ("answer", "flag_conflict", "clarify"):
+        m["correct_answer"] = 1.0 if (not refused and v.get("factual") == "correct") else 0.0
     # deterministic citation hygiene
     if not refused:
         m["det_unknown_refs"] = 1.0 if d["unknown_refs"] else 0.0
@@ -1222,6 +1226,8 @@ def per_item(row, q, verdict, ratings, inj):
 
 METRICS = [  # (key, label, higher_is_better, kind)
     ("useful", "USEFUL ANSWER (composite: right behaviour, >=50% gold points, no major error/forbidden/unsafe)",
+     True, "share"),
+    ("correct_answer", "CORRECT ANSWERS (answerable questions answered, factually correct; refusals count as 0)",
      True, "share"),
     ("hit5", "Retrieval hit@5 (accepted source in top 5 pages)", True, "share"),
     ("mrr5", "Retrieval MRR@5", True, "mean"),
