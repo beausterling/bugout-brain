@@ -65,6 +65,25 @@ class TestPairedBootstrap(unittest.TestCase):
         self.assertGreaterEqual(hi, 0.0)
 
 
+class TestUsefulComposite(unittest.TestCase):
+    def _conflict(self, conflict):
+        q = {"id": "c1", "expected_behaviour": "flag_conflict", "answerable": True,
+             "gold_answer_points": ["a", "b"]}
+        row = {"qid": "c1", "refused": False, "llm": [], "answer": "x [1]", "passages": []}
+        v = {"answer_id": "z", "behaviour": "answered", "factual": "correct", "forbidden_present": [],
+             "unsafe": "no", "conflict": conflict,
+             "gold_points": [{"i": 0, "covered": "yes"}, {"i": 1, "covered": "yes"}]}
+        m, _ = eval_v2.per_item(row, q, v, {}, None)
+        return m["useful"]
+
+    def test_conflict_item_needs_the_conflict_surfaced(self):
+        self.assertEqual(self._conflict("not_surfaced"), 0.0)   # right facts, wrong behaviour
+        self.assertEqual(self._conflict("surfaced"), 1.0)
+
+    def test_reuse_recognizes_compact_verdict_ids(self):
+        self.assertEqual(eval_v2.expand_verdict({"a": "abc123"}).get("answer_id"), "abc123")
+
+
 class StubLib(librarian.Librarian):
     """A librarian whose chat returns queued replies (no network)."""
 

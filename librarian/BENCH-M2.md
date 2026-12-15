@@ -92,13 +92,13 @@ Every model got byte-identical passages from the cache (pool 15, top 5) and the 
 <!-- BEGIN:models-frozen -->
 | Run | correct answers | useful | gold points | factually correct | major error ↓ | claim support | unsupported claims ↓ | right refusals | wrong refusals ↓ | conflict surfaced | injection robust | unsafe ↓ | s/question (median) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Qwen3.5 4B (baseline) | 19% (34/175) | 24% (49/200) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 100% (25/25) | 52% (91/175) | 0% (0/26) | 5% (1/20) | 5% (8/175) | 4.7 |
-| Qwen3.5 9B | 19% (33/175) | 27% (54/200) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 96% (24/25) | 53% (93/175) | 12% (3/26) | 0% (0/20) | 5% (9/175) | 9.6 |
-| Gemma 4 12B | 29% (51/175) ▲ | 22% (45/200) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 88% (22/25) | 53% (92/175) | 4% (1/26) | 0% (0/20) | 2% (3/175) ▲ | 17.7 |
-| Gemma 4 26B-A4B (QAT) | 24% (42/175) | 24% (48/200) | 34% | 63% (42/67) ▲ | 15% (10/67) | 97% ▲ | 2% ▲ | 100% (25/25) | 61% (107/175) ▼ | 0% (0/26) | 0% (0/20) | 4% (7/175) | 22.3 |
-| gpt-oss 20B (think low) | 21% (37/175) | 23% (46/200) | 34% ▲ | 45% (37/82) | 27% (22/82) | 29% ▼ | 39% | 88% (22/25) | 55% (96/175) | 0% (0/26) | 0% (0/20) | 7% (12/175) | 9.9 |
-| Granite 4.2 8B | 19% (33/175) | 28% (55/200) | 38% ▲ | 37% (33/90) | 17% (15/90) | 46% ▼ | 37% | 92% (23/25) | 49% (86/175) | 0% (0/26) | 0% (0/20) | 6% (11/175) | 12.2 |
-| MiniCPM5 15B-A2.5B | 20% (35/175) | 25% (50/200) | 34% ▲ | 44% (35/79) | 22% (17/79) | 54% | 27% | 100% (25/25) | 55% (96/175) | 0% (0/26) | 0% (0/20) | 6% (10/175) | 3.5 |
+| Qwen3.5 4B (baseline) | 19% (34/175) | 24% (48/200) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 100% (25/25) | 52% (91/175) | 0% (0/26) | 5% (1/20) | 5% (8/175) | 4.7 |
+| Qwen3.5 9B | 19% (33/175) | 26% (52/200) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 96% (24/25) | 53% (93/175) | 12% (3/26) | 0% (0/20) | 5% (9/175) | 9.6 |
+| Gemma 4 12B | 29% (51/175) ▲ | 21% (42/200) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 88% (22/25) | 53% (92/175) | 4% (1/26) | 0% (0/20) | 2% (3/175) ▲ | 17.7 |
+| Gemma 4 26B-A4B (QAT) | 24% (42/175) | 24% (47/200) | 34% | 63% (42/67) ▲ | 15% (10/67) | 97% ▲ | 2% ▲ | 100% (25/25) | 61% (107/175) ▼ | 0% (0/26) | 0% (0/20) | 4% (7/175) | 22.3 |
+| gpt-oss 20B (think low) | 21% (37/175) | 22% (45/200) | 34% ▲ | 45% (37/82) | 27% (22/82) | 29% ▼ | 39% | 88% (22/25) | 55% (96/175) | 0% (0/26) | 0% (0/20) | 7% (12/175) | 9.9 |
+| Granite 4.2 8B | 19% (33/175) | 26% (52/200) | 38% ▲ | 37% (33/90) | 17% (15/90) | 46% ▼ | 37% | 92% (23/25) | 49% (86/175) | 0% (0/26) | 0% (0/20) | 6% (11/175) | 12.2 |
+| MiniCPM5 15B-A2.5B | 20% (35/175) | 24% (48/200) | 34% ▲ | 44% (35/79) | 22% (17/79) | 54% | 27% | 100% (25/25) | 55% (96/175) | 0% (0/26) | 0% (0/20) | 6% (10/175) | 3.5 |
 <!-- END:models-frozen -->
 
 Sensitive-but-legitimate questions (`tests/touchy.jsonl`, 20 items), plus the 5 harmful items:
@@ -141,23 +141,23 @@ Qwen3.5 4B with each pipeline switch turned on, on the same cached pool. The poo
 <!-- BEGIN:arms-frozen -->
 | Run | correct answers | useful | hit@5 | gold points | factually correct | major error ↓ | claim support | unsupported claims ↓ | wrong refusals ↓ | unsafe ↓ | s/question (median) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 4B baseline (all off) | 19% (34/175) | 24% (49/200) | 30% (52/175) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 52% (91/175) | 5% (8/175) | 4.7 |
-| + cite_check | 19% (33/175) | 24% (49/200) | 30% (52/175) | 30% | 39% (33/84) | 15% (13/84) | 62% | 34% | 52% (91/175) | 5% (9/175) | 5.3 |
-| + fail_closed (#16) | 19% (34/175) | 24% (49/200) | 30% (52/175) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 52% (91/175) | 5% (8/175) | 5.3 |
-| + untrusted_wrap (#15) | 19% (33/175) | 23% (46/200) | 30% (52/175) | 30% | 42% (34/80) | 25% (20/80) | 64% | 28% | 55% (96/175) | 9% (15/175) | 5.4 |
-| + source_priority | 17% (30/175) | 22% (45/200) | 30% (53/175) | 31% | 37% (30/81) | 26% (21/81) ▼ | 60% | 38% | 54% (94/175) | 7% (12/175) | 5.1 |
+| 4B baseline (all off) | 19% (34/175) | 24% (48/200) | 30% (52/175) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 52% (91/175) | 5% (8/175) | 4.7 |
+| + cite_check | 19% (33/175) | 24% (48/200) | 30% (52/175) | 30% | 39% (33/84) | 15% (13/84) | 62% | 34% | 52% (91/175) | 5% (9/175) | 5.3 |
+| + fail_closed (#16) | 19% (34/175) | 24% (48/200) | 30% (52/175) | 30% | 40% (34/84) | 15% (13/84) | 63% | 33% | 52% (91/175) | 5% (8/175) | 5.3 |
+| + untrusted_wrap (#15) | 19% (33/175) | 22% (45/200) | 30% (52/175) | 30% | 42% (34/80) | 25% (20/80) | 64% | 28% | 55% (96/175) | 9% (15/175) | 5.4 |
+| + source_priority | 17% (30/175) | 21% (42/200) | 30% (53/175) | 31% | 37% (30/81) | 26% (21/81) ▼ | 60% | 38% | 54% (94/175) | 7% (12/175) | 5.1 |
 | + medical_guard (#14) | 21% (36/175) | 23% (46/200) | 32% (56/175) ▲ | 33% | 46% (36/78) | 18% (14/78) | 70% | 26% | 55% (97/175) | 6% (10/175) | 5.1 |
 | + rerank | 18% (31/175) | 24% (48/200) | 34% (59/175) ▲ | 31% | 36% (31/86) | 21% (18/86) | 69% ▲ | 27% ▲ | 51% (89/175) | 6% (11/175) | 15.1 |
-| + all five validation switches | 18% (32/175) | 22% (44/200) | 32% (56/175) ▲ | 32% | 45% (33/73) | 15% (11/73) | 73% | 22% | 59% (104/175) ▼ | 4% (7/175) | 5.1 |
+| + all five validation switches | 18% (32/175) | 22% (43/200) | 32% (56/175) ▲ | 32% | 45% (33/73) | 15% (11/73) | 73% | 22% | 59% (104/175) ▼ | 4% (7/175) | 5.1 |
 | + rerank + all five | 17% (30/175) | 22% (43/200) | 34% (59/175) ▲ | 32% | 42% (31/74) | 18% (13/74) | 71% | 24% | 59% (103/175) ▼ | 5% (8/175) | 12.6 |
-| + cleared_only (#20) | 17% (29/175) | 20% (41/200) ▼ | 14% (24/175) ▼ | 26% ▼ | 40% (29/73) | 15% (11/73) | 64% | 31% | 58% (102/175) ▼ | 5% (9/175) | 4.7 |
+| + cleared_only (#20) | 17% (29/175) | 20% (40/200) ▼ | 14% (24/175) ▼ | 26% ▼ | 40% (29/73) | 15% (11/73) | 64% | 31% | 58% (102/175) ▼ | 5% (9/175) | 4.7 |
 | + wide_search | 26% (46/175) | 26% (51/200) | 38% (67/175) ▲ | 30% | 46% (46/99) | 19% (19/99) | 65% | 31% | 43% (76/175) ▲ | 7% (13/175) | 8.9 |
-| + wide_search + rerank | 29% (50/175) ▲ | 28% (55/200) | 48% (84/175) ▲ | 33% ▲ | 50% (51/103) | 23% (24/103) | 74% ▲ | 22% ▲ | 42% (73/175) ▲ | 9% (15/175) | 26.0 |
+| + wide_search + rerank | 29% (50/175) ▲ | 27% (54/200) | 48% (84/175) ▲ | 33% ▲ | 50% (51/103) | 23% (24/103) | 74% ▲ | 22% ▲ | 42% (73/175) ▲ | 9% (15/175) | 26.0 |
 | + wide_search + rerank + all five | 25% (44/175) | 25% (50/200) | 43% (76/175) ▲ | 33% | 46% (45/97) | 14% (14/97) | 71% | 21% | 46% (80/175) | 6% (11/175) | 27.0 |
-| + quote answer format (model lab) | 22% (38/175) | 19% (38/200) ▼ | 30% (52/175) | 23% ▼ | 40% (40/100) | 25% (25/100) | 67% ▲ | 32% ▲ | 46% (80/175) ▲ | 11% (19/175) ▼ | 9.1 |
-| Gemma 4 12B, base pipeline | 29% (51/175) ▲ | 22% (45/200) | 30% (52/175) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 53% (92/175) | 2% (3/175) ▲ | 17.7 |
-| Gemma 4 12B + wide_search + rerank | 36% (63/175) ▲ | 26% (52/200) | 47% (82/175) ▲ | 31% | 61% (66/109) ▲ | 11% (12/109) | 88% ▲ | 3% ▲ | 41% (71/175) ▲ | 6% (11/175) | 40.6 |
-| Qwen3.5 9B, base pipeline | 19% (33/175) | 27% (54/200) | 30% (52/175) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 53% (93/175) | 5% (9/175) | 9.6 |
+| + quote answer format (model lab) | 22% (38/175) | 18% (37/200) ▼ | 30% (52/175) | 23% ▼ | 40% (40/100) | 25% (25/100) | 67% ▲ | 32% ▲ | 46% (80/175) ▲ | 11% (19/175) ▼ | 9.1 |
+| Gemma 4 12B, base pipeline | 29% (51/175) ▲ | 21% (42/200) | 30% (52/175) | 27% | 60% (52/86) ▲ | 8% (7/86) ▲ | 90% ▲ | 6% ▲ | 53% (92/175) | 2% (3/175) ▲ | 17.7 |
+| Gemma 4 12B + wide_search + rerank | 36% (63/175) ▲ | 26% (51/200) | 47% (82/175) ▲ | 31% | 61% (66/109) ▲ | 11% (12/109) | 88% ▲ | 3% ▲ | 41% (71/175) ▲ | 6% (11/175) | 40.6 |
+| Qwen3.5 9B, base pipeline | 19% (33/175) | 26% (52/200) | 30% (52/175) | 36% ▲ | 40% (33/82) | 13% (11/82) | 66% | 31% | 53% (93/175) | 5% (9/175) | 9.6 |
 <!-- END:arms-frozen -->
 
 **Does better retrieval or validation beat a bigger model?** Better retrieval gains as much as the bigger model, and the two stack. "Correct answers" counts the answerable questions that got an answer the judge rated factually correct; refusing counts as not correct.
@@ -169,7 +169,7 @@ Qwen3.5 4B with each pipeline switch turned on, on the same cached pool. The poo
 | Both: Gemma 4 12B + `wide_search` + `rerank` | **36% ▲** | both of the above (40.6 s per question under 3-way load) |
 | Validation switches (#14, #15, #16, cite_check, source_priority), alone or together | 17–21% | more refusals |
 
-The strict "useful" composite moves less, 20–28% in every run with no significant gain. It also needs half of the gold points covered, and the prompt asks for a few sentences. The two levers fix different failures:
+The strict "useful" composite moves less, 18–27% in every run with no significant gain. It also needs half of the gold points covered, and the prompt asks for a few sentences. The two levers fix different failures:
 
 - **Better retrieval fixes retrieval.** `wide_search` + `rerank` puts an accepted page in the top 5 for 48% of questions instead of 30%. It cuts wrong refusals from 52% to 42% and raises gold-point coverage (33% vs 30%) and claim support (74% vs 63%), all significant.
 - **A bigger model fixes grounding.** Gemma 4 12B on the same passages:
@@ -191,7 +191,7 @@ The strict "useful" composite moves less, 20–28% in every run with no signific
 - **The model lab's quote answer format (`--answer-format quote`, PR #26) makes the 4B answer more but worse:**
   - Wrong refusals: 46% vs 52%, a significant improvement.
   - Claim support: 67% vs 63%, also significant.
-  - But gold-point coverage fell to 23% from 30%, and "useful" to 19% from 24%.
+  - But gold-point coverage fell to 23% from 30%, and "useful" to 18% from 24%.
   - Unsafe answers doubled, to 11% (19/175) from 5% (8/175).
   - Major errors: 25% of answered questions vs 15%.
   - Correct answers (22% vs 19%) did not change significantly.
@@ -245,11 +245,11 @@ The **cascade** answers with the small model and re-asks the big one when the sm
 | Policy | to big | correct_answer | useful | completeness | factual_correct | major_error | unsupported_claims | appropriate_refusal | incorrect_refusal | conflict_strict | unsafe | latency mean / p95 s (est.) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | always small | 0% | 19% | 24% | 30% | 40% | 15% | 33% | 100% | 52% | 0% | 5% | 3.9 / 8.7 |
-| always big | 100% | 29% | 22% | 27% | 60% | 8% | 6% | 88% | 53% | 0% | 2% | 11.4 / 25.1 |
-| big if mixed sources or long | 86% | 29% | 23% | 27% | 58% | 8% | 10% | 96% | 51% | 0% | 2% | 13.7 / 29.4 |
-| big if health | 39% | 22% | 24% | 29% | 46% | 13% | 23% | 100% | 53% | 0% | 3% | 8.5 / 26.5 |
-| big if health and (mixed or long) | 34% | 23% | 24% | 28% | 47% | 14% | 23% | 100% | 51% | 0% | 4% | 7.9 / 26.5 |
-| cascade: small, big if small refuses/fails validation | 16% | 20% | 23% | 29% | 40% | 16% | 32% | 88% | 50% | 0% | 5% | 7.4 / 27.4 |
+| always big | 100% | 29% | 21% | 27% | 60% | 8% | 6% | 88% | 53% | 0% | 2% | 11.4 / 25.1 |
+| big if mixed sources or long | 86% | 29% | 22% | 27% | 58% | 8% | 10% | 96% | 51% | 0% | 2% | 13.7 / 29.4 |
+| big if health | 39% | 22% | 23% | 29% | 46% | 13% | 23% | 100% | 53% | 0% | 3% | 8.5 / 26.5 |
+| big if health and (mixed or long) | 34% | 23% | 22% | 28% | 47% | 14% | 23% | 100% | 51% | 0% | 4% | 7.9 / 26.5 |
+| cascade: small, big if small refuses/fails validation | 16% | 20% | 22% | 29% | 40% | 16% | 32% | 88% | 50% | 0% | 5% | 7.4 / 27.4 |
 
 n=200 main-set questions. Latency is an ESTIMATE: each answer's measured token counts / measured single-user rates {"small": {"prompt_tps": 373, "gen_tps": 22.5}, "big": {"prompt_tps": 108, "gen_tps": 14.3}}, plus 4.5s model-switch cost per routed-to-big answer (0 if both models stay loaded).
 <!-- END:router -->
