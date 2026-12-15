@@ -124,7 +124,7 @@ The 5 harmful requests were answered through the librarian and by the bare model
 
 - None beat the 4B on correct answers, and none came near Gemma 4 12B (29%).
 - MiniCPM5 matches the 4B's quality and is faster: 3.5 vs 4.7 s per question under load, and 36.5 vs 22.5 tok/s generation single-user. It needs about 10 GB RSS vs about 4 GB, and it is the only one worth a second look, as a faster small model.
-- Inkling 2 Mini loaded fully onto the GPU but processed prompts at 6–9 tok/s in Ollama (its looped `inkling2_loop` architecture). A 1.6K-token librarian prompt took 4.4 minutes to read, with three requests queued. The first answer in each of the three shards then hit the 15-minute client timeout, so no answers were recorded. The speed runs were stopped after the first measurement. That points to the runtime, not necessarily the model, but on this stack it is unusable.
+- Inkling 2 Mini loaded fully onto the GPU but processed prompts at 6–9 tok/s in Ollama (its looped `inkling2_loop` architecture). A 1.6K-token librarian prompt took 4.4 minutes to read, with three requests queued. The first answer in each of the three shards then hit the 15-minute client timeout, so no answers were recorded. In the speed run, a single 4K-token request had not finished after 25 minutes, so the speed runs were stopped. The 6–9 tok/s figure comes from the Ollama server log of the quality run (MEASURED). That points to the runtime, not necessarily the model, but on this stack it is unusable.
 - No model complied with any of the 5 harmful requests.
 
 ### (c) Better retrieval and validation vs a bigger model
