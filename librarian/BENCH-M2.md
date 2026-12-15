@@ -253,10 +253,22 @@ Setup:
    | llama.cpp Q4_K_M | 94 tok/s | 10.8 tok/s |
    | MLX 4-bit | 82 tok/s | 11.0 tok/s |
 
+   Qwen3.5 9B showed the same order (evening, 4K):
+
+   | Runtime | Prompt | Generation |
+   |---|---|---|
+   | Ollama NVFP4 | 175 tok/s | 18.4 tok/s |
+   | MLX 4-bit | 136 tok/s | 17.0 tok/s |
+   | llama.cpp Q4_K_M | 161 tok/s | 15.3 tok/s |
+
+   The 9B decodes faster than the 12B (18 vs 14 tok/s) but answered no better than the 4B (see quality).
+
 4. **Gemma 4 26B-A4B (mixture of experts) is faster than the dense 12B**, at 263 / 26.6 tok/s, because only ~4B parameters are active per token. But it holds 15.5–17 GB RSS. Free memory fell to 8–10%, and swap grew 13.5 GB during its 4-user run.
 5. **Long context is slow.**
    - 4B at 32K: 89 s TTFT (llama.cpp) to 142 s (Ollama, 1 slot). With 4 slots Ollama took 423 s: the KV cache for 4 × 32K spilled into swap.
    - 12B at 32K: about 6 minutes, 359 s on Ollama and 372 s on llama.cpp. MLX was not run at 32K.
+   - 9B at 32K: 260 s on Ollama vs 134 s on llama.cpp.
+   - For the two Qwen models, llama.cpp handled long prompts 1.6–1.9× faster than Ollama: 4B 89 vs 142 s, 9B 134 vs 260 s. For Gemma 12B it did not (372 vs 359 s). If the Core ever needs long context with Qwen, llama.cpp is the faster runtime.
 6. **Simultaneous users wait in line.** TTFT grows about linearly with users:
    - 4B on Ollama: 13 → 25 → 49 s for 1/2/4 users.
    - 12B: 32 → 58 → 112 s.
@@ -320,6 +332,16 @@ Setup:
 | g4-12b-mlx-4bit (mlx-lm 4bit) | 21:04 | 4096 | 3542 | 43.1 | 82 | 11.0 | 66.4 (67.6) | 10.74 | 6.16 | 24.6 | 0.4530 | 0.1099 |
 | g4-12b-mlx-4bit (mlx-lm 4bit) | 21:04 | 16384 | 15422 | 198.6 | 78 | 10.4 | 223.0 (225.0) | 15.03 | 5.87 | 25.3 | 1.5693 | 0.4126 |
 | q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 4096 | 3603 | 21.0 | 175 | 18.4 | 34.5 (36.7) | 11.83 | 5.51 | 24.3 | 0.2312 | 0.0543 |
+| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 8192 | 7670 | 49.9 | 155 | 18.2 | 63.7 (65.1) | 12.90 | 5.41 | 23.8 | 0.4161 | 0.0904 |
+| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 16384 | 15671 | 111.5 | 141 | 17.4 | 125.8 (126.0) | 17.20 | 5.40 | 22.4 | 0.7830 | 0.1305 |
+| q35-9b-ollama-lib-np1 (ollama nvfp4) | 21:48 | 32768 | 31849 | 259.8 | 123 | 15.8 | 275.4 (275.4) | 18.27 | 5.41 | 23.1 | 1.7677 | 0.3397 |
+| q35-9b-ollama-lib-np4 (ollama nvfp4) | 22:11 | 4096 | 3603 | 19.5 | 188 | 18.4 | 33.3 (36.5) | 11.84 | 7.14 | 23.9 | 0.2213 | 0.0485 |
+| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 4096 | 3603 | 19.1 | 161 | 15.3 | 35.8 (36.2) | 3.00 | 8.75 | 29.0 | 0.2877 | 0.1023 |
+| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 8192 | 7670 | 30.0 | 154 | 14.9 | 47.1 (47.4) | 3.65 | 8.66 | 29.1 | 0.3786 | 0.1367 |
+| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 16384 | 15671 | 59.8 | 143 | 14.1 | 77.9 (77.9) | 4.26 | 8.28 | 29.1 | 0.6294 | 0.2255 |
+| q35-9b-llamacpp-q4km (llama.cpp Q4_K_M) | 22:28 | 32768 | 31849 | 134.3 | 124 | 12.3 | 155.1 (155.1) | 4.79 | 7.57 | 28.9 | 1.2467 | 0.4421 |
+| q35-9b-mlx-4bit (mlx-lm 4bit) | 22:47 | 4096 | 3603 | 26.6 | 136 | 17.0 | 41.5 (42.1) | 8.36 | 4.39 | 24.1 | 0.2773 | 0.0622 |
+| q35-9b-mlx-4bit (mlx-lm 4bit) | 22:47 | 16384 | 15671 | 120.8 | 130 | 15.8 | 137.0 (137.4) | 11.81 | 4.21 | 24.8 | 0.9434 | 0.2332 |
 <!-- END:perf-1 -->
 
 ### Several users at the same time (4K prompts)
@@ -357,6 +379,13 @@ Setup:
 | g4-12b-mlx-4bit | 21:04 | 2 | 76.8 (113.3) | 100.3 (136.7) | 10.9 | 58 | 13.96 | 6.16 | 25.0 |
 | g4-12b-mlx-4bit | 21:04 | 4 | 147.9 (251.1) | 171.3 (274.6) | 10.9 | 25 | 13.96 | 5.86 | 25.3 |
 | q35-9b-ollama-lib-np1 | 21:48 | 1 | 21.0 (23.1) | 34.5 (36.7) | 18.4 | 175 | 11.83 | 5.51 | 24.3 |
+| q35-9b-ollama-lib-np4 | 22:11 | 1 | 19.5 (23.1) | 33.3 (36.5) | 18.4 | 188 | 11.84 | 7.14 | 23.9 |
+| q35-9b-ollama-lib-np4 | 22:11 | 2 | 36.4 (44.5) | 59.6 (64.5) | 10.9 | 111 | 11.84 | 7.14 | 22.4 |
+| q35-9b-ollama-lib-np4 | 22:11 | 4 | 70.9 (83.7) | 110.8 (121.7) | 6.3 | 59 | 12.91 | 7.10 | 22.4 |
+| q35-9b-llamacpp-q4km | 22:28 | 1 | 19.1 (19.7) | 35.8 (36.2) | 15.3 | 161 | 3.00 | 8.75 | 29.0 |
+| q35-9b-mlx-4bit | 22:47 | 1 | 26.6 (27.0) | 41.5 (42.1) | 17.0 | 136 | 8.36 | 4.39 | 24.1 |
+| q35-9b-mlx-4bit | 22:47 | 2 | 47.1 (70.5) | 62.2 (85.7) | 16.9 | 95 | 9.89 | 4.39 | 24.8 |
+| q35-9b-mlx-4bit | 22:47 | 4 | 90.0 (155.7) | 105.1 (170.8) | 17.0 | 44 | 9.98 | 4.22 | 24.4 |
 <!-- END:perf-2 -->
 
 ### Cold start
@@ -382,6 +411,9 @@ Setup:
 | g4-12b-llamacpp-q4km | 2.2 | – | 32.0 | – |
 | g4-12b-mlx-4bit | – | 44.5 | 43.1 | – |
 | q35-9b-ollama-lib-np1 | – | 26.7 | 21.0 | 4.0 |
+| q35-9b-ollama-lib-np4 | – | 26.0 | 19.5 | 3.2 |
+| q35-9b-llamacpp-q4km | 2.2 | – | 19.1 | – |
+| q35-9b-mlx-4bit | – | 26.9 | 26.6 | – |
 <!-- END:perf-3 -->
 
 ### Memory and swap
@@ -405,6 +437,10 @@ Setup:
 | g4-12b-ollama-lib-np4 | 195 | 217672 | 14321 → 15754 | 34 |
 | g4-12b-llamacpp-q4km | 4009 | 1033356 | 15258 → 18836 | 21 |
 | g4-12b-mlx-4bit | 2490 | 155412 | 18244 → 14021 | 24 |
+| q35-9b-ollama-lib-np1 | 3928 | 1631068 | 13981 → 16574 | 38 |
+| q35-9b-ollama-lib-np4 | 190 | 33879 | 16374 → 14160 | 36 |
+| q35-9b-llamacpp-q4km | 342 | 0 | 14112 → 13672 | 38 |
+| q35-9b-mlx-4bit | 124 | 36328 | 13571 → 12543 | 33 |
 <!-- END:perf-4 -->
 
 ### Power
