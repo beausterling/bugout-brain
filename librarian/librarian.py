@@ -571,6 +571,7 @@ class Librarian:
             f"If the passages do not answer the question, reply with exactly {NOT_FOUND_TOKEN} and nothing else. "
             "Be short and practical: a few sentences or steps. Never say a wild plant or mushroom is safe to eat.\n\n"
             + self.priority_rules()
+            + (QUOTE_RULES if self.answer_format == "quote" else "")
             + "Libraries on this box: " + "; ".join(titles) + "."
         )
 

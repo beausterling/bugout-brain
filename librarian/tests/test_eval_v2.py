@@ -139,6 +139,12 @@ class TestSwitches(unittest.TestCase):
         self.assertEqual(len(lib.sent), 1)              # no retry
         self.assertEqual(r["quotes"][0]["status"], "ok")
 
+    def test_quote_rules_survive_untrusted_wrap(self):
+        lib = StubLib("untrusted_wrap", [])
+        lib.answer_format = "quote"
+        prompt = lib.system_prompt()
+        self.assertIn("short exact quote", prompt)        # QUOTE_RULES present in the wrapped prompt
+
     def test_validate_reply(self):
         self.assertIn("empty", librarian.validate_reply("  ", 3))
         self.assertIn("don't exist", librarian.validate_reply("Do this [4].", 3))

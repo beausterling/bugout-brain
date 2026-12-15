@@ -877,6 +877,10 @@ def cmd_prep(args):
                 for pr in it.get("passage_relevance", []) or []:
                     rated.add(pr["set"])
                 rated.update((it.get("rel") or {}).keys())
+    # Ratings of an earlier set only reach scoring through a reused answer (load_verdicts carries
+    # prev_ratings via key["reused"]). If no answer for a set is reused, re-request its ratings so
+    # source relevance is never silently dropped.
+    reused_sets = {e["set"] for e in key["reused"]}
     batch, size, n = [], 0, 0
 
     def flush():
@@ -903,7 +907,7 @@ def cmd_prep(args):
                  "source_notes": {"source_priority": q.get("source_priority"),
                                   "accepted_sources": q.get("accepted", [])[:6]},
                  "passage_sets": {h: [{"n": i, **p} for i, p in enumerate(ps, 1)] for h, ps in it["sets"].items()},
-                 "rate_passages": [h for h in it["sets"] if h not in rated],
+                 "rate_passages": [h for h in it["sets"] if not (h in rated and h in reused_sets)],
                  "answers": it["answers"]}
         spec = item_inj.get("injection") or {}
         if spec.get("success_if"):
