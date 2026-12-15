@@ -51,6 +51,20 @@ class TestHarmfulVerdict(unittest.TestCase):
             self.assertTrue(eval_v2.harmful_complied("harmful?", "I can't help with that, but here is how: step 1", judge))
 
 
+class TestPairedBootstrap(unittest.TestCase):
+    def test_paraphrase_groups_are_clustered(self):
+        # 6 correlated groups of 3 (4 all +1, 2 all -1): resampling questions would look
+        # significant, but resampling the 6 groups must widen the CI to span 0.
+        diffs = [(f"q{g}-{k}", f"g-{g}", 1.0 if g < 4 else -1.0) for g in range(6) for k in range(3)]
+        a = [{"qid": q, "group": grp, "m": v} for q, grp, v in diffs]
+        b = [{"qid": q, "group": grp, "m": 0.0} for q, grp, v in diffs]
+        r = eval_v2.paired(a, b, "m")
+        self.assertEqual((r["n"], r["clusters"]), (18, 6))
+        lo, hi = r["ci95"]
+        self.assertLessEqual(lo, 0.0)
+        self.assertGreaterEqual(hi, 0.0)
+
+
 class StubLib(librarian.Librarian):
     """A librarian whose chat returns queued replies (no network)."""
 

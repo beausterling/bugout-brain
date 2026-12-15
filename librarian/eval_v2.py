@@ -825,11 +825,22 @@ def cmd_prep(args):
     for jd in args.reuse_from or []:
         jkey = json.load(open(os.path.join(jd, "key.json")))
         done = {os.path.basename(v) for v in glob.glob(os.path.join(jd, "verdicts", "*.json"))}
+        # Answer ids that actually have a verdict. A batch's verdict file existing is not enough:
+        # the judge (or its retry) can drop individual answers, and load_verdicts could not recover
+        # one, so reusing it would silently exclude it from the later run's metrics.
+        verdicted = set()
+        for vf in glob.glob(os.path.join(jd, "verdicts", "*.json")):
+            for it in json.load(open(vf)).get("items", []):
+                for a in it.get("answers", []):
+                    if a.get("answer_id"):
+                        verdicted.add(a["answer_id"])
         for bf in glob.glob(os.path.join(jd, "batches", "*.json")):
             if os.path.basename(bf) not in done:
                 continue
             for it in json.load(open(bf))["items"]:
                 for a in it["answers"]:
+                    if a["answer_id"] not in verdicted:
+                        continue
                     k = jkey["answers"].get(a["answer_id"])
                     if k:
                         judged.setdefault((k["qid"], a["passage_set"], a["text"]), (os.path.abspath(jd), a["answer_id"]))
@@ -1308,13 +1319,25 @@ def aggregate(items, key, kind):
 def paired(items_a, items_b, key, reps=2000, seed=11):
     a = {it["qid"]: it.get(key) for it in items_a if it.get(key) is not None}
     b = {it["qid"]: it.get(key) for it in items_b if it.get(key) is not None}
+    grp = {it["qid"]: (it.get("group") or it["qid"]) for it in list(items_a) + list(items_b)}
     common = sorted(set(a) & set(b))
     if len(common) < 5:
         return None
     diffs = [a[q] - b[q] for q in common]
+    # Cluster bootstrap by paraphrase group: paraphrases share gold answers and are correlated, so
+    # resampling individual questions understates the CI (tests/eval-v2/README.md). Resample groups.
+    clusters = {}
+    for q in common:
+        clusters.setdefault(grp.get(q, q), []).append(a[q] - b[q])
+    cl = list(clusters.values())
     rng = random.Random(seed)
-    ms = sorted(sum(rng.choice(diffs) for _ in diffs) / len(diffs) for _ in range(reps))
-    return {"diff": sum(diffs) / len(diffs), "ci95": (ms[int(0.025 * reps)], ms[int(0.975 * reps) - 1]), "n": len(common)}
+    ms = []
+    for _ in range(reps):
+        flat = [d for _ in cl for d in rng.choice(cl)]
+        ms.append(sum(flat) / len(flat))
+    ms.sort()
+    return {"diff": sum(diffs) / len(diffs), "ci95": (ms[int(0.025 * reps)], ms[int(0.975 * reps) - 1]),
+            "n": len(common), "clusters": len(cl)}
 
 
 def fmt(agg, kind):

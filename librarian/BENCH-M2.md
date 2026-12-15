@@ -72,7 +72,7 @@ Read every speed and power number with this in mind.
 
 ## Answer quality
 
-Judge: Claude Opus (`claude -p`, effort low, rubric in EVAL-V2.md as the system prompt). Answers were pooled across runs, stripped of model and run names, given random ids, shuffled and deduplicated before judging. Deterministic checks run without the judge. ▲/▼ means the paired-bootstrap 95% CI of the per-question difference from the baseline (`q35-4b-base`, Qwen3.5 4B, all switches off) excludes zero.
+Judge: Claude Opus (`claude -p`, effort low, rubric in EVAL-V2.md as the system prompt). Answers were pooled across runs, stripped of model and run names, given random ids, shuffled and deduplicated before judging. Deterministic checks run without the judge. ▲/▼ means the paired-bootstrap 95% CI of the difference from the baseline (`q35-4b-base`, Qwen3.5 4B, all switches off) excludes zero. The bootstrap resamples paraphrase groups, not single questions (the 47 paraphrase items form 19 groups that share gold answers), so correlated items are not counted as independent. Clustering did not change any arrow in these tables.
 
 **Judge consistency (MEASURED).** We judged 18 answers twice, in different batches and runs:
 - same behaviour verdict: 18/18
