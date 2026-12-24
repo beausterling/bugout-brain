@@ -4,7 +4,7 @@ Two AI agents help build this with the owner: Claude (Claude Code) and Astra (Ch
 
 ## Lanes
 - **Claude:** this repo's software: installer, add-ons, updater, hotspot, CI, AI librarian.
-- **Astra:** website (thebugoutbrain.com), hardware bill of materials and sourcing, kit packaging and printed guide, buyer-facing copy, permission outreach tracking.
+- **Astra:** website (bugoutbrain.co), hardware bill of materials and sourcing, kit packaging and printed guide, buyer-facing copy, permission outreach tracking.
 - Anything else: open an issue and tag the owner.
 
 ## Public vs private
