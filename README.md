@@ -5,7 +5,7 @@
 Bugout Brain is built on [Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) (Apache-2.0) and adds the pieces a household or group needs when the grid and the internet are down. It is free and open source. Use it two ways:
 
 1. **Install it on your own hardware** with the script below.
-2. **Buy the kit** at [thebugoutbrain.com](https://thebugoutbrain.com): a rugged case with a laptop, battery and folding solar panel, everything preinstalled and tested.
+2. **Join the free interest list** at [bugoutbrain.co](https://bugoutbrain.co): a rugged case with a laptop, battery and folding solar panel, everything preinstalled and tested.
 
 > Status: early development (v0.1). The installer and add-ons are tested in CI on Ubuntu; full hardware testing on the kit laptop is next. Expect changes.
 
